@@ -20,6 +20,10 @@ restored on any machine.
 | `orchestrator/` | Board/daemon/round orchestration code |
 | `commands/` | Slash commands |
 
+## Documentation
+
+The full harness documentation lives in [docs/README.md](docs/README.md): architecture, agents, the board, swarm dispatch, memory, configuration and development. The v2 design record is [docs/harness.md](docs/harness.md).
+
 ## Install
 
 Copy this repository into your OpenCode config directory:
