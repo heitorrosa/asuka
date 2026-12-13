@@ -49,12 +49,10 @@ There is no dedicated `.dotfiles` sync script in this repo. The install is a pla
 
 ## Scripts
 
-Each script ships twice, as a PowerShell and a shell variant:
+Scripts that run on both platforms ship twice, as a PowerShell and a shell variant; `sync-version.mjs` is Node-only:
 
 | Script | Purpose |
 | --- | --- |
-| `backup-state` | rolling backups of autoresearch state files, keep 5 |
-| `cleanup` | dry-run cleanup of old experiments and caches (`-Apply` deletes) |
 | `check-doc-changes` | fail when behavior files change without docs |
 | `model-router` | model routing helper |
 | `sync-version.mjs` | version propagation |
