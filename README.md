@@ -1,6 +1,8 @@
 # Asuka
 
-![Asuka](assets/icon.png)
+<img src="assets/icon.png" alt="Asuka" width="128">
+
+Asuka: a personal OpenCode harness for board-driven agent swarms.
 
 Asuka is a personal OpenCode harness: the agents, the board-driven swarm plugin,
 the skills, and the configuration that tie them together. It collects the
@@ -23,6 +25,15 @@ restored on any machine.
 ## Documentation
 
 The full harness documentation lives in [docs/README.md](docs/README.md): architecture, agents, the board, swarm dispatch, memory, configuration and development. The v2 design record is [docs/harness.md](docs/harness.md).
+
+- [architecture.md](docs/architecture.md) - how the harness fits together
+- [agents.md](docs/agents.md) - the agent definitions and their roles
+- [board.md](docs/board.md) - the shared agent board
+- [swarm.md](docs/swarm.md) - board-driven swarm dispatch
+- [memory.md](docs/memory.md) - memo and context management
+- [configuration.md](docs/configuration.md) - OpenCode configuration
+- [development.md](docs/development.md) - developing and extending the harness
+- [harness.md](docs/harness.md) - the v2 design record
 
 ## Install
 
