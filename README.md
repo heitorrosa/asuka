@@ -1,6 +1,6 @@
-# Asuka
+<p align="center"><img src="assets/icon.png" alt="Asuka" width="256"></p>
 
-<img src="assets/icon.png" alt="Asuka" width="128">
+<h1 align="center">Asuka</h1>
 
 Asuka: a personal OpenCode harness for board-driven agent swarms.
 
