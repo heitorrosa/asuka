@@ -5,3 +5,4 @@ service.json
 *.bak
 demo-agent.txt
 runtime-probe/
+skills/
