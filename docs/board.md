@@ -80,7 +80,7 @@ The liveness module flags sessions as `IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED
 
 ## Verdicts and merge
 
-`board_verdict(task_id, verdict, evidence)` is the only status the router sets (`done` or `rework`). Evidence is the command plus its output summary, counts included. A `PROOF.md` submission without a Lean artifact or a named partial gap gets `rework`. `board_merge` is the integration tool; the router never merges by hand.
+`board_verdict(task_id, verdict, evidence)` is the only status the router sets (`done` or `rework`). Evidence is the command plus its output summary, counts included. `board_merge` is the integration tool; the router never merges by hand.
 
 ## Per-root state and hook registries
 

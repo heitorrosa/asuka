@@ -35,7 +35,7 @@ For anything touching 2+ files, an unfamiliar codebase, an ambiguous request or 
 - `brief` / `brief_text`, and `max_attempts` (default 2).
 - `workspace` when isolation is not `git` (for example `direct` on a dirty config repo), and `shell: true` when the lane must run tests.
 
-Policy gates: every brief carries novelty (exact target, primary source page, arXiv listing, fetch date), persistence (one of the three end states) and Lean (artifact or named partial gap).
+Policy gates: every brief carries novelty (exact target, primary source page, arXiv listing, fetch date) and persistence (one of the three end states).
 
 ## 4. Brief format
 
@@ -78,7 +78,7 @@ Every subagent call carries a task and a header, including planner, reviewer, re
 
 ## 8. RESULT and verdict flow
 
-The worker posts STATUS/ASK/RESULT and returns a 300-word envelope (Status, Mutations, Novelty, Lean, Edge-Cases, Deliverables). A RESULT flips the task to `review` and raises review debt.
+The worker posts STATUS/ASK/RESULT and returns a 300-word envelope (Status, Mutations, Novelty, Edge-Cases, Deliverables). A RESULT flips the task to `review` and raises review debt.
 
 The router verifies before it trusts (`agents/asuka.md:315-342`):
 

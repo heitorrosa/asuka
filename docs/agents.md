@@ -53,7 +53,6 @@ The implementation lane. It gets `edit` and `shell` (plus reads and `external_di
 Status: Success | Failure | Conditional
 Mutations: paths and what changed
 Novelty: NOVELTY line, sources, fetch date, or n/a
-Lean: artifact and build result, or the named partial gap, or n/a
 Edge-Cases: unresolved items, warnings, limits
 Deliverables: test command, pass/fail counts, key outputs
 ```
@@ -66,7 +65,7 @@ Definition: `agents/reviewer.md`.
 
 The cold verifier: read-only, in a distinct task and session from the work it reviews. Allowed: `read`, `glob`, `grep`, `list`, and `board_attach` / `board_task_attach` / `board_post` / `board_read`. Everything that mutates is denied, including `shell` and `external_directory`.
 
-It takes the reviewer seat on attach (`role: "reviewer"`), pins `reviewed_head`, re-derives the result independently, checks the gate, the Lean artifact, novelty and persistence, and returns `PASS` / `CONDITIONAL` / `FAIL`. Only `PASS` writes the exact line `APPROVED`. A review RESULT starts with `REVIEWER DONE <R> for <T>`.
+It takes the reviewer seat on attach (`role: "reviewer"`), pins `reviewed_head`, re-derives the result independently, checks the gate, novelty and persistence, and returns `PASS` / `CONDITIONAL` / `FAIL`. Only `PASS` writes the exact line `APPROVED`. A review RESULT starts with `REVIEWER DONE <R> for <T>`.
 
 ## researcher
 

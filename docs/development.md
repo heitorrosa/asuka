@@ -13,12 +13,6 @@ node --test test/*.test.js
 
 The suite is 239 tests, all passing on Node v26.13.1 in the reference environment (`plugins/board/README.md:103-114`, `plugins/board/docs/TESTING.md`). Tests never import the plugin entry point; they exercise the modules directly and isolate state in a temporary `OPENCODE_BOARD_DIR`. They do not cover real git worktree creation, host hook delivery or cross-process lock contention.
 
-The orchestrator tests use `unittest`:
-
-```
-python -m unittest discover -s orchestrator/tests
-```
-
 ## Worktree workflow
 
 Work is isolated per board task, not per file. A task owns a worktree (`git`, `shadow`, `read` or `direct`) and a header `[<task-id>;<worktree-id>]`; two lanes never share a writable path.
@@ -71,7 +65,6 @@ Windows is the reference platform:
 
 - `shell: pwsh` in `opencode.json`; `read_shell` speaks PowerShell and rejects `;`, `&&`, `||`, pipes, redirection, backticks and `$()`.
 - Absolute Windows paths appear in config (node binary, Moonlight data dir), board defaults (`C:/Users/Administrator/.local/share/opencode/board`) and the plugin log directory.
-- Process control uses Windows primitives in `orchestrator/windows.py`: named mutexes, Job Objects, `DETACHED_PROCESS` and tree termination instead of POSIX signals.
 - The `.ps1` scripts are the native variants; the `.sh` ones are ports that need bash and POSIX tooling.
 
 On Linux the harness would need an overlay: a POSIX shell instead of pwsh, path settings, a POSIX process model, and the `.sh` scripts. The board plugin itself is Node and mostly portable, but its default paths and the `read_shell` allowlist are Windows-shaped.

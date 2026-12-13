@@ -11,7 +11,6 @@ The harness docs for Asuka, the personal OpenCode harness in this repository. Th
 | [memory.md](memory.md) | Memo: the memory layers, skills, soul, the memo tools and how agents use them. |
 | [configuration.md](configuration.md) | The fields that matter in `opencode.json`, `cli.json` and `acp.jsonc`, plus Windows specifics. |
 | [development.md](development.md) | Running the board suite, the worktree workflow, merging lanes, deploying, scripts and multi-OS notes. |
-| [harness.md](harness.md) | The Harness v2 design record: the four-layer architecture, the Python orchestrator, the notebook service and the Lean gate. |
 
 ## Suggested reading order
 
@@ -22,6 +21,5 @@ The harness docs for Asuka, the personal OpenCode harness in this repository. Th
 5. [memory.md](memory.md) - what persists between sessions.
 6. [configuration.md](configuration.md) - the knobs.
 7. [development.md](development.md) - running and changing it.
-8. [harness.md](harness.md) - the design record, for the reasoning behind v2.
 
 `references/` is external reference material, not part of this docs set.

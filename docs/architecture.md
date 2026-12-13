@@ -17,8 +17,7 @@ OpenCode host
 │   └── vision/                            image description for text-only models
 ├── skills/                                on-demand SKILL.md workflows
 ├── commands/                              slash commands
-├── scripts/                               backup, cleanup, sync, model routing
-└── orchestrator/                          Python sidecar for board-driven rounds
+└── scripts/                               backup, cleanup, sync, model routing
 ```
 
 Installed, the tree is copied into `~/.config/opencode` and OpenCode autoloads it: plugins from `plugins/<name>/`, agents from `agents/`, skills from `skills/*/SKILL.md`.
@@ -92,7 +91,3 @@ The router reaches MCP tools through Code Mode: the `execute` tool exposes them 
 | `vision` | describes image attachments for text-only models via a hidden vision session |
 
 Registry plugins from `opencode.json` add the rest: `superpowers`, `billion-context` (compression) and `@dietrichgebert/ponytail` (response style).
-
-## Orchestrator
-
-`orchestrator/` is a Python sidecar (stdlib only) for board-driven conjecture rounds: a loopback HTTP daemon, supervisor, state store, notebook service, round state machine and Windows process handling. It never calls an LLM and never talks to OpenCode except through its SDK/HTTP surface. `docs/harness.md` is the design record for it.
