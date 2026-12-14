@@ -68,9 +68,37 @@ With `admission_mode: auto` the hook creates the worktree. With `manual`, the ro
 
 The child's first tool call is `board_task_attach(header)`. It is idempotent, so the child calls it even when the board already auto-attached it; it binds the board, moves to the worktree, grants scoped write, seeds the cursor, and the board posts ACK.
 
+### One dispatch round
+
+```mermaid
+sequenceDiagram
+    participant R as Router (main)
+    participant B as Board hooks
+    participant W as Worker session
+    participant V as Reviewer session
+    R->>B: board_task_create
+    B-->>R: task_id, header, brief
+    R->>B: subagent, prompt starts with header
+    B->>B: admission, check deps and slot, prepare worktree
+    B-->>W: header + BOARD BLOCK + brief
+    W->>B: board_task_attach(header)
+    B-->>W: ACK, worktree, scoped write
+    W->>B: STATUS, ASK, RESULT
+    B->>B: RESULT moves the task to review
+    R->>B: board_read, board_digest
+    R->>V: subagent reviewer, same header, role reviewer
+    V->>B: board_task_attach(role reviewer)
+    V->>B: board_verdict
+    R->>B: board_verdict on the worker task
+    R->>B: board_merge(task_id)
+    R->>B: board_worktree_remove(task_id)
+```
+
+The reviewer is a separate seat, never the worker: `board_task_attach` with `role: "reviewer"` refuses the root session and any session that ever worked the task (`plugins/board/src/host/binding.js:217-236`). Main assigns the seat by dispatching that reviewer; the worker never seats one.
+
 ## 7. Staging and slot limits
 
-`max_workers` (default 5) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot.
+`max_workers` (default 5, `plugins/board/src/config.js:11`) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot (`plugins/board/src/tasks/rules.js:88`). Admission reserves the slot under the task lock, and a released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
 
 Dispatch is staged (`agents/asuka.md:288`): start with at most 3 workers. Add a 4th or 5th only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 5 speculatively. Parallel work goes out as parallel `subagent` calls in one turn.
 
@@ -86,11 +114,19 @@ The router verifies before it trusts (`agents/asuka.md:315-342`):
 - re-run the acceptance command and compare counts,
 - confirm every mutation is inside the declared scope and the worktree.
 
-Then `board_verdict(task_id, "done" | "rework", evidence)`. On `rework`, `board_task_resume` starts the next attempt with the note. For `review_mode: subagent`, a reviewer task is created with `parent_task_id`, `kind: "review"` and `review_mode: "self"`, and the reviewer agent is dispatched; a reviewer reports `REVIEWER DONE <R> for <T>` and the router posts verdicts on both tasks. A worker task is not done until the reviewer envelope is verified.
+Then `board_verdict(task_id, "done" | "rework", evidence)`. Only the root or a session bound as main, or the task's seated reviewer, may verdict; the task's own worker never can (`plugins/board/src/tools/tasks.js:456-491`). On `rework`, `board_task_resume` starts the next attempt with the note. For `review_mode: subagent`, a reviewer task is created with `parent_task_id`, `kind: "review"` and `review_mode: "self"`, and the reviewer agent is dispatched; main assigns the seat by dispatching that reviewer with the header, and the reviewer claims it with `board_task_attach(role: "reviewer")`. A reviewer reports `REVIEWER DONE <R> for <T>` and the router posts verdicts on both tasks. A worker task is not done until the reviewer envelope is verified.
 
-Accepted lanes enter an integration queue. The router does not merge by hand: it dispatches an apply task, or uses `board_merge`. A lane is done only when its output is integrated.
+Accepted lanes enter an integration queue. The router does not merge by hand: `board_merge(task_id, target?)` is main-only, requires the task to be `done`, refuses a dirty target, aborts on conflict and leaves the target untouched (`plugins/board/src/tools/worktrees.js:96-149`). After integration evidence, `board_worktree_remove` cleans the lane up. A lane is done only when its output is integrated.
 
-## 9. Supervision
+## 9. Guard rails
+
+Three checks shape a round:
+
+- **Review gate.** While a task sits in `review` with `review_state` `requested` or `active`, its worker is refused mutating tools with `[board] REVIEW REQUIRED`, and the seated reviewer is restricted to reads plus `board_verdict` (`plugins/board/src/gates/review-gate.js`).
+- **Status gate.** A session that goes `cadence_every_calls` (8) or `cadence_every_ms` (180000) without a post is nudged, and blocked at 16 calls or 360000 ms for mutating tools, with `[board] STATUS REQUIRED` (`plugins/board/src/gates/status-gate.js`).
+- **Mention rule.** There is no separate mention gate in the source: `board_post` validates the recipient against the board participants and rejects an unknown one (`plugins/board/src/tools/board.js:226`). Address peers by task id, never by session id.
+
+## 10. Supervision
 
 - Poll `board_read` with a cursor; a post never wakes the router. `board_digest` shows the ready queue, running tasks and free slots.
 - Liveness flags (`IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED`, `UNATTACHED`, `AWAIT_VERDICT`) are nudges, not verdicts.
@@ -99,6 +135,31 @@ Accepted lanes enter an integration queue. The router does not merge by hand: it
 - Never leave two live sessions writing as the same task. A promoted fork keeps the old id as an alias only.
 - Persistence: a lane does not stop at "no witness found". It ends in a finalized proof, an exact determination, or a precise frontier with measured numbers and the exact reason it cannot continue.
 
-## 10. Report
+### The router loop
+
+```mermaid
+flowchart TD
+    A[board_digest] --> B{ready queue and free slot?}
+    B -- yes --> C[dispatch the next lane]
+    B -- no --> D[board_read since cursor]
+    C --> D
+    D --> E{new messages?}
+    E -- ASK --> F[answer, or decide with human, then resume or cancel]
+    E -- RESULT --> G[verify diff and acceptance command]
+    G --> H{pass?}
+    H -- yes --> I[board_verdict done]
+    H -- no --> J[board_verdict rework, then resume]
+    I --> K[board_merge]
+    K --> L[board_worktree_remove]
+    E -- none --> M[liveness flags, steer or kill]
+    M --> A
+    F --> A
+    J --> A
+    L --> A
+```
+
+One turn of the loop is digest, then poll, then act on what changed, then digest again. The router never merges by hand and never writes in a lane's worktree.
+
+## 11. Report
 
 One report per swarm, at the end (`agents/asuka.md:509-519`): what shipped per lane with the integrated path, evidence (command and counts), open items, the plan path, and what was persisted to memo or as skills. No step replay, no apology, no permission request.

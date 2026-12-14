@@ -26,7 +26,7 @@ Fifteen tools are registered by the `tool.transform` hook:
 | `board_verdict` | tasks | `done` or `rework`, with evidence. |
 | `board_digest` | digest | Ready queue, running tasks, free slots, stall flags. |
 
-`board_attach` and `board_task_attach` are the two fallback tools: if a session is not bound, they bind it. Authorization is checked per tool: reset, resume, cancel and merge are limited to the root session, a bound participant or the task session; `board_verdict` is narrower (`plugins/board/docs/TOOLS.md`).
+`board_attach` and `board_task_attach` are the two fallback tools: if a session is not bound, they bind it. Authorization is checked per tool: reset, resume and cancel are limited to the root session, a bound participant or the task session, while `board_merge` is main-only (`plugins/board/src/tools/worktrees.js:110-120`). `board_verdict` is narrower still; see [Verdicts and merge](#verdicts-and-merge).
 
 ## Task lifecycle and statuses
 
@@ -47,6 +47,36 @@ The normal path:
 4. `board_verdict(done)` closes it as `done`; `rework` returns it to a new attempt. `max_attempts` (default 2) bounds retries before a release marks it `failed`.
 5. `board_task_resume` reopens a stalled, failed, waiting or blocked task; `board_task_cancel` stops it.
 
+The same lifecycle as a state machine. `promoteReady` is what moves `queued` lanes once their dependencies are `done`; it runs on the one-second scheduler tick (`plugins/board/src/scheduler.js:69-74`) and after a `done` verdict (`plugins/board/src/tools/tasks.js:504-508`). A released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
+
+```mermaid
+stateDiagram-v2
+    [*] --> queued: create with open deps
+    [*] --> ready: create with deps done
+    queued --> ready: promoteReady, all deps done
+    ready --> dispatching: admission reserves a slot
+    dispatching --> running: child attached
+    running --> waiting: ASK or external wait
+    waiting --> running: answer and resume
+    running --> blocked: blocker declared
+    blocked --> running: blocker cleared
+    running --> review: RESULT posted
+    review --> done: board_verdict done
+    review --> ready: board_verdict rework
+    running --> stalled: liveness or slot release
+    stalled --> ready: board_task_resume
+    failed --> ready: board_task_resume
+    waiting --> ready: board_task_resume
+    blocked --> ready: board_task_resume
+    ready --> cancelled: board_task_cancel
+    running --> cancelled: board_task_cancel
+    done --> [*]
+    failed --> [*]
+    cancelled --> [*]
+```
+
+`idle` is the short pause between a worker finishing its turn and the RESULT that flips the task to `review`; it is not a terminal state. `dispatching` and `running` are the only statuses that consume a worker slot (`plugins/board/src/tasks/rules.js:88`).
+
 Tasks may also carry a `parent_task_id`, a `kind` (`review`) and a `review_mode` (`none`, `self`, `subagent`). The review seat fields, `review_state` (`none`, `requested`, `active`, `verdict_sent`, `rework`) and the attempt log are maintained by the task service (`rules.js:23-24`, `133-145`, `230-280`).
 
 ## Worktrees
@@ -58,7 +88,11 @@ Every task resolves to a worktree id, derived from its `worktree_key` (a slug) o
 - `read`: read-only, for planners and reviewers.
 - `direct`: no isolation.
 
-The header carries both the current and the legacy worktree id so old `[task;wt-task]` headers still admit (`rules.js:53-63`). `board_merge` integrates a lane; `board_worktree_remove` cleans up, and the router only removes a worktree after integration evidence exists.
+The header carries both the current and the legacy worktree id so old `[task;wt-task]` headers still admit (`rules.js:53-63`).
+
+### Merge and cleanup
+
+`board_merge(task_id, target?)` is main-only and only accepts a `done` task with a live worktree (`plugins/board/src/tools/worktrees.js:110-123`). It resolves the target to `target`, else `config.canonical_dir`, else `config.checkout`, else the current directory (`worktrees.js:125-128`), and refuses a target with uncommitted changes (`worktrees.js:130-137`). A git worktree merges normally; a shadow worktree travels as a `base..HEAD` patch applied with `git apply --3way` and committed as `board: merge <task_id>` (`worktrees.js:63-93`). A conflict is reported with the conflicting paths and leaves the target untouched (`worktrees.js:139-145`). `board_worktree_remove(task_id, force?)` is the explicit cleanup, and the router removes a worktree only after integration evidence exists.
 
 ## Briefs
 
@@ -81,6 +115,39 @@ The liveness module flags sessions as `IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED
 ## Verdicts and merge
 
 `board_verdict(task_id, verdict, evidence)` is the only status the router sets (`done` or `rework`). Evidence is the command plus its output summary, counts included. `board_merge` is the integration tool; the router never merges by hand.
+
+Verdict authorization is computed per call (`plugins/board/src/tools/tasks.js:456-491`):
+
+- The root session always may verdict.
+- A session bound as main may verdict, unless it is this task's worker.
+- A seated reviewer may verdict. Seats are `reviewer_session_id` plus `reviewer_session_ids`.
+- A task's own worker never may verdict. `isWorker` is excluded from every path, including the main fallback (`tasks.js:458-465`).
+- A merely bound participant cannot act as main (`tasks.js:466-470`).
+- The main fallback applies only when no reviewer is seated, `review_state` is `requested`, and the caller is authorized on the root (`tasks.js:471-480`).
+
+Even an authorized caller needs the task in `review` and a verdict that is due: a non-main caller needs `review_state` `active`, or `requested` when the mode is `self` or the main fallback applies (`tasks.js:488-492`).
+
+```mermaid
+flowchart TD
+    A[board_verdict] --> B{caller is this task's worker?}
+    B -- yes --> X[refuse: worker cannot verdict itself]
+    B -- no --> C{root session?}
+    C -- yes --> OK[authorized]
+    C -- no --> D{seated reviewer?}
+    D -- yes --> OK
+    D -- no --> E{bound participant?}
+    E -- yes --> X2[refuse: not main]
+    E -- no --> F{review requested, no seat, caller authorized?}
+    F -- yes --> OK
+    F -- no --> X3[refuse]
+    OK --> G{status review and verdict due?}
+    G -- no --> X4[refuse]
+    G -- yes --> H{verdict done?}
+    H -- yes --> I[status done, clear review, promoteReady]
+    H -- no --> J[status ready, review_state rework, round + 1]
+```
+
+Reviewer seats are assigned by main, not by the worker: main dispatches the reviewer with the task header, and the reviewer calls `board_task_attach(header, role: "reviewer")`, which seats it (`plugins/board/src/tools/tasks.js:259-287`). The seat requires the task to be in `review`, refuses the root session and any session that ever worked the task, and grants read-only permissions on the worktree plus `board_verdict` (`plugins/board/src/host/binding.js:214-282`). A RESULT from a reviewer seat never transitions the task.
 
 ## Per-root state and hook registries
 

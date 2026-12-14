@@ -46,6 +46,25 @@ The router delegates through OpenCode's `subagent` tool. Every call is `subagent
 
 It is both a set of tools (`board_attach`, `board_post`, `board_task_create`, `board_task_attach`, `board_verdict`, `board_digest`, ...) and a set of OpenCode hooks (`execute.before`, `execute.after`, `context`, `event`, `tool.transform`, scheduler). The hooks are where admission, auto-attach, the review gate and the status gate live. `docs/board.md` covers the lifecycle; `plugins/board/docs/` is the plugin's own design record.
 
+## Orchestration in one picture
+
+The router is the only dispatcher. It creates tasks, spawns children whose prompt starts with a board header, polls the board, verdicts and integrates. Workers and reviewers never dispatch each other; the board hooks sit between every call.
+
+```mermaid
+flowchart LR
+    U[user] --> R[asuka router]
+    R -->|board_task_create, subagent| W[worker session]
+    R -->|reviewer dispatch| V[reviewer session]
+    W -->|STATUS, ASK, RESULT| B[(board root state)]
+    V -->|board_verdict| B
+    R -->|board_read, board_digest| B
+    R -->|board_verdict, board_merge| B
+    B -->|admission, review gate, status gate| W
+    B -->|scheduler tick, promoteReady| B
+```
+
+The loop is: digest, dispatch while a slot is free, poll with a cursor, handle ASK or RESULT, verdict, merge, remove the worktree, digest again. `docs/swarm.md` walks that loop; `docs/board.md` defines each state and tool.
+
 ## Subagent sessions
 
 A subagent is a child OpenCode session with its own context window, spawned by the router. The board binds it to a task by header, moves it into a worktree and seeds its cursor. The `sessions` plugin extends this with `session_prompt` (create or continue a sidekick child), `session_promote` (turn a subagent into a full session in place, user-triggered), and read-only `session_list` / `session_read` / `session_metrics` for oversight.
