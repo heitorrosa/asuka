@@ -4,11 +4,11 @@ Three config files matter, all at the repo root (installed to `~/.config/opencod
 
 ## opencode.json
 
-The host configuration (`opencode.json:1-96`):
+The host configuration (`opencode.json:1-70`):
 
 | Field | Value | Why it matters |
 | --- | --- | --- |
-| `shell` | `pwsh` | Every shell tool runs PowerShell 7, not cmd or bash. |
+| `shell` | `bash` | Every shell tool runs bash (present on both platforms); universal `read_shell` verbs need no shell. |
 | `plugins` | `superpowers`, `billion-context`, `@dietrichgebert/ponytail` | Registry plugins only; local plugins under `plugins/` autoload and are not listed. |
 | `default_agent` | `asuka` | The router is the session's primary agent. |
 | `experimental.subagent_depth` | `2` | A subagent may spawn one level further (worker -> reviewer). |
@@ -19,15 +19,12 @@ The host configuration (`opencode.json:1-96`):
 
 ### MCP servers
 
-`mcp.servers` declares seven servers (`opencode.json:50-94`):
+`mcp.servers` declares four servers (`opencode.json:50-68`):
 
 - `donsetch` - local, `npx -y donsetch mcp`; web fetch, search, crawl, screenshots.
 - `context7` - remote, `https://mcp.context7.com/mcp`; library docs.
 - `grep_app` - remote, `https://mcp.grep.app`; GitHub code search.
 - `composio` - remote, `https://connect.composio.dev/mcp`.
-- `mansa` - remote, `http://localhost:8080/stocks/mcp`.
-- `memo` - remote, `http://localhost:5000/mcp`, with a bearer `Authorization` header. The token is a secret: never copy it into docs, commits or messages.
-- `moonlight-desktop` - local node, with `MOONLIGHT_MCP_DATA_DIR` pointing at its install directory.
 
 ### Permissions
 
@@ -45,13 +42,11 @@ Compression settings for the billion-context plugin (`acp.jsonc:1-21`): `maxCont
 
 No model is pinned in this repo. The router runs on the session's primary model; a task may carry its own model in the brief only when the charter names it, and a worker never switches model mid-attempt without a board post (`agents/asuka.md:505-507`). Provider credentials and model selection come from the host environment, not from these files.
 
-## Windows specifics
+## Cross-platform notes
 
-The harness is Windows-first:
+The harness is one cross-platform config; Windows and Linux behave the same:
 
-- `shell: pwsh`, so every shell command and every snippet in these docs is PowerShell. No `&&`, no `head`/`tail`/`sed`, no pipes in `read_shell`.
-- Absolute Windows paths are the norm: the board state under `C:\Users\Administrator\.local\share\opencode\board`, plugins under `C:\Users\Administrator\.config\opencode\plugins`, the Moonlight node binary under `C:\Program Files\nodejs\node.exe`.
-- Log paths default to `C:/Users/Administrator/.local/share/opencode/board`; `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG` override them.
-- Scripts are Python 3 (`scripts/*.py`, standard library only); run them with `python` on Windows and `python3` on Linux.
-
-On Linux most of the configuration still works, but the pwsh shell, the absolute paths, the Windows process model and the Python scripts would need an overlay.
+- `read_shell` verbs are universal on both OSes: `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `test -e|-f|-d|-s <path>`, the cmdlet aliases `Get-ChildItem`/`Get-Content`/`Get-Item`/`Test-Path`, `rg`, `node --check <file>` and `git` read subcommands run in-process on Node with `shell:false`. One command per call, 30s timeout, 32 KiB output cap; no pipes, `;`, `&&`, `||`, redirects, write verbs or `tail -f`.
+- `shell: bash` where bash exists on either platform.
+- Paths default under `os.homedir()`: `<home>/.local/share/opencode/board`, overridden by `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG`; temp files use `os.tmpdir()`.
+- Scripts are Python 3 (`scripts/*.py`, standard library only); run them with `python3` on POSIX and `python` on Windows.

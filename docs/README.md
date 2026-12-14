@@ -9,7 +9,7 @@ The harness docs for Asuka, the personal OpenCode harness in this repository. Th
 | [board.md](board.md) | The board plugin: tools, task lifecycle and statuses, worktrees, briefs, review and status gates, liveness and digest, verdicts, merge, per-root state. |
 | [swarm.md](swarm.md) | The dispatch protocol end to end: attach and charter, planning swarm, task creation, brief format, headers, admission, staging and slot limits, RESULT and verdict flow, supervision. |
 | [memory.md](memory.md) | Memo: the memory layers, skills, soul, the memo tools and how agents use them. |
-| [configuration.md](configuration.md) | The fields that matter in `opencode.json`, `cli.json` and `acp.jsonc`, plus Windows specifics. |
+| [configuration.md](configuration.md) | The fields that matter in `opencode.json`, `cli.json` and `acp.jsonc`, plus cross-platform specifics. |
 | [development.md](development.md) | Running the board suite, the worktree workflow, merging lanes, deploying, scripts and multi-OS notes. |
 
 ## Suggested reading order

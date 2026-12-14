@@ -26,7 +26,7 @@ Installed, the tree is copied into `~/.config/opencode` and OpenCode autoloads i
 
 OpenCode owns sessions, the tool loop, the model provider and the MCP transport. The harness only shapes them:
 
-- `opencode.json` sets `shell: pwsh`, the plugin registry, `default_agent: asuka`, `experimental.subagent_depth: 2`, disables the built-in `build`, `plan` and `explore` agents, denies `webfetch`/`websearch` globally, turns automatic compaction off, and declares the MCP servers.
+- `opencode.json` sets `shell: bash`, the plugin registry, `default_agent: asuka`, `experimental.subagent_depth: 2`, disables the built-in `build`, `plan` and `explore` agents, denies `webfetch`/`websearch` globally, turns automatic compaction off, and declares the MCP servers.
 - `cli.json` is UI preference only (sidebar, thinking display, verbosity, tabs, terminal title, devtools, image preview).
 - `acp.jsonc` configures the compression plugin (thresholds, nudge growth, preserved recent messages).
 
@@ -92,9 +92,6 @@ Declared in `opencode.json` under `mcp.servers`:
 | `context7` | remote | up-to-date library documentation |
 | `grep_app` | remote | GitHub code search |
 | `composio` | remote | Composio tool integrations |
-| `mansa` | remote (localhost) | local MCP service |
-| `memo` | remote (localhost, bearer auth) | the memory and skills database |
-| `moonlight-desktop` | local node | headless Moonlight remote-desktop channel |
 
 The router reaches MCP tools through Code Mode: the `execute` tool exposes them as namespaces, and `search` inside execute finds a tool by name.
 
@@ -105,7 +102,7 @@ The router reaches MCP tools through Code Mode: the `execute` tool exposes them 
 | `board` | coordination: messages, tasks, worktrees, gates, liveness, digest |
 | `gui` | experimental read-only Board panel in the OpenCode Desktop side region |
 | `opencode-memo` | glue to the memo MCP server: skill_create tool, orientation block, reminders |
-| `read-shell` | `read_shell`, an allowlisted read-only PowerShell tool for the router |
+| `read-shell` | `read_shell`, an allowlisted read-only POSIX-style shell tool for the router (universal verbs inline on POSIX and Windows) |
 | `sessions` | session listing, reading, metrics, prompting and promoting |
 | `vision` | describes image attachments for text-only models via a hidden vision session |
 

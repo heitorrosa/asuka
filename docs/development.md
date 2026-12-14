@@ -39,9 +39,7 @@ Conflicting lanes: keep the earlier accepted scope and rework the later one with
 
 The repo is deployed by copying it into the OpenCode config directory:
 
-```
-cp -r asuka ~/.config/opencode
-```
+Copy the tree into `~/.config/opencode` (for example `cp -r asuka ~/.config/opencode` on POSIX, or the Windows equivalent).
 
 Then restart OpenCode so agents, plugins and skills are picked up (`README.md:23-31`). Local plugins under `plugins/<name>/` autoload; only registry packages are listed in `opencode.json`.
 
@@ -59,10 +57,9 @@ The scripts are Python 3, standard library only, one file each:
 
 ## Multi-OS notes
 
-Windows is the reference platform:
+The harness is ONE cross-platform config; Windows and Linux are the same install, with no separate overlay:
 
-- `shell: pwsh` in `opencode.json`; `read_shell` speaks PowerShell and rejects `;`, `&&`, `||`, pipes, redirection, backticks and `$()`.
-- Absolute Windows paths appear in config (node binary, Moonlight data dir), board defaults (`C:/Users/Administrator/.local/share/opencode/board`) and the plugin log directory.
-- The scripts are Python 3: run them with `python` on Windows and `python3` on Linux.
-
-On Linux the harness would need an overlay: a POSIX shell instead of pwsh, path settings, a POSIX process model, and the `.sh` scripts. The board plugin itself is Node and mostly portable, but its default paths and the `read_shell` allowlist are Windows-shaped.
+- `read_shell` verbs are universal on POSIX and Windows: `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `test -e|-f|-d|-s <path>`, the cmdlet aliases `Get-ChildItem`/`Get-Content`/`Get-Item`/`Test-Path`, `rg`, `node --check <file>` and `git` read subcommands run in-process with identical behavior, spawned with `shell:false`. It rejects `;`, `&&`, `||`, `|`, `>`, `>>`, `<`, backticks, `$()`, write verbs and `tail -f`; one command per call, 30s timeout, 32 KiB output cap.
+- `shell: bash` in `opencode.json` (where bash exists, on both OSes).
+- Paths derive from `os.homedir()`: board state defaults to `<home>/.local/share/opencode/board`, overridden by `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG`; temp files use `os.tmpdir()`.
+- The scripts are Python 3: run them with `python3` on POSIX and `python` on Windows.
