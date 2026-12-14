@@ -2,12 +2,10 @@
 
 <h1 align="center">Asuka</h1>
 
-Asuka: a personal OpenCode harness for board-driven agent swarms.
+My personal harness config and environment for OpenCode, not a fucking "Software Factory", actual harness engineering. Focusing on swarms and goal following with tight rules and observability and multi subagent communication with clean context management.
 
-Asuka is a personal OpenCode harness: the agents, the board-driven swarm plugin,
-the skills, and the configuration that tie them together. It collects the
-customizations layered on top of OpenCode so they can be versioned, shared, and
-restored on any machine.
+Made to be used alongisde my memory system [memo](https://github.com/heitorrosa/memo)
+
 
 ## Documentation
 
