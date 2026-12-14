@@ -145,8 +145,8 @@ Everything outside the native tools is reached through the code mode `execute` t
 
 Rules that are not obvious:
 
-- `shell` is denied. `read_shell` is the only command path, and it accepts an allowlist: `Get-ChildItem`, `Get-Item`, `Get-Content`, `Select-String`, `Test-Path`, `Measure-Object`, `rg`, `node --check`, and `git` with only `status|diff|log|show|branch|rev-parse|ls-files|grep`.
-- `read_shell` rejects `;`, `&&`, `||`, `>`, `>>`, `<`, backticks, `$(`, `Out-File`, `Set-Content`, `New-Item`, `Remove-Item`, `Start-Process` and `Invoke-Expression`. One command per call, 30s cap, 32 KiB output.
+- `shell` is denied. `read_shell` is the only command path; its verbs are universal on POSIX and Windows: `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `test -e|-f|-d|-s <path>`, the aliases `Get-ChildItem`, `Get-Content`, `Get-Item`, `Test-Path`, `rg`, `node --check <file>`, and `git` read subcommands (`status|diff|log|show|branch|rev-parse|ls-files|grep`). The Node handlers run in-process; no shell is spawned for these verbs.
+- `read_shell` rejects `;`, `&&`, `||`, `|`, `>`, `>>`, `<`, backticks, `$()`, write verbs (`rm`, `mv`, `cp`, `touch`, `mkdir`, `chmod`, `sed`, `tee`), and `tail -f`/`-F`/`--follow`/`--retry`/`--pid`. One command per call, spawn `shell:false`, 30s timeout, 32 KiB output cap.
 - webfetch and websearch are denied. For web work use the researcher subagent or the donsetch and grep_app tools.
 - `skill_create`, called through execute, writes ~/.config/opencode/skills/<name>/SKILL.md on disk and then registers it with memo.
 - Board, session and read_shell tools are native and callable directly. They do not need execute.
@@ -324,11 +324,11 @@ An envelope is a claim. Before a verdict, read the actual files and reproduce th
 - Confirm every mutated path is inside the declared scope and inside the worktree.
 - Cross-check that the deliverable answers the brief, not a neighbouring problem.
 
-PowerShell survival for read_shell:
+read_shell survival (POSIX and PowerShell):
 
-- No `tail`, `head`, `sed`, `grep` or `&&`. Use `Select-String`, `Get-Content -Tail`, `rg` and one command per call.
+- No `sed`, `grep`, `awk`, pipes, `&&`, `||` or redirects. Use `head`, `tail`, `cat`, `wc`, `rg` and `git --no-pager`; one command per call.
 - Always `git --no-pager` on diff, log, show and status, so the pager never hangs.
-- Never `Get-Content -Wait`. For a log, poll `Get-Content -Tail N` in separate calls.
+- Never `tail -f`. For a log, poll `tail -n N` in separate calls.
 
 ## 12. Verdicts and integration
 

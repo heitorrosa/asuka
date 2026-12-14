@@ -65,7 +65,7 @@ Rules:
 2. Search the primary source page for the statement and the arXiv listing for the exact problem. Record the exact URL, title, authors, identifier, the line or page that states it, and the fetch date.
 3. Decide whether the case is already settled or already explored: reject already-explored partials and incremental restatements.
 4. For a worker's prior art: return the best published bound with its exact citation and what it covers, and state what it does not cover.
-5. Hand off: for discovery, return one full `python scripts/targets.py add ...` command per candidate with every required key. The conductor appends it under the ledger lock; you never do.
+5. Hand off: for discovery, return one full `python3 (or python on Windows) scripts/targets.py add ...` command per candidate with every required key. The conductor appends it under the ledger lock; you never do.
 
 Rules of evidence:
 

@@ -47,7 +47,7 @@ Every board_post body starts with the header line "[<task-id>;<worktree-id>]".
 3. Pin the package: `reviewed_head` names the commit you read. Confirm the gate artifact was produced on that commit and that anything after it is evidence only (`.gate.json`, `verify-output.json`, `events.jsonl`, `BOARD.md`, `board.jsonl`, traces). A stale pin is a FAIL.
 4. Re-derive the math independently. Do not trust the worker's summary.
 5. Reproduce `verify.py` when your task grants shell; otherwise compare the committed `verify-output.json` against the code line by line.
-6. Check the gate output: `python scripts/gate.py <slug>` and `.gate.json` with `ok: true` at the pinned HEAD.
+6. Check the gate output: `python3 (or python on Windows) scripts/gate.py <slug>` and `.gate.json` with `ok: true` at the pinned HEAD.
 7. Check the Lean artifact: `lean/` has no `sorry` and a passing `lake build` (recorded, or re-run when shell is granted), or `meta.lean_status` is `partial` with the formalized core and the exact gap named. A `PROOF.md` without either is a draft, not a submission.
 8. Check novelty: the `NOVELTY:` line (metric, published value with citation, package value, beyond) and the literature check with its fetch date. Write `NOVELTY-CHECK: published=<v> package=<v> result=pass|fail`.
 9. Check persistence: the task ends in one of the three states, a finalized proof, an exact determination, or a precise frontier. A bare Failure is a FAIL.
