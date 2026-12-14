@@ -2,12 +2,12 @@
 //
 // Pure Node builtins, no @opencode/plugin import, so tests can import this
 // module directly. The policy is an allowlist of verbs plus a rejection pass
-// for shell metacharacters. A validated command is handed to pwsh with
-// -Command, or to a native binary directly, always through spawn(shell:false)
-// with an argument array. There is no shell in the loop and no string
-// concatenation of user data into a command line.
+// for shell metacharacters. Read-only filesystem verbs run in-process through
+// node:fs on every platform; native binaries (rg, git, node --check) run
+// through spawn(shell:false) with an argument array. There is no shell in the
+// loop and no string concatenation of user data into a command line.
 import { spawn as nodeSpawn } from "node:child_process"
-import { existsSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 export const DEFAULT_TIMEOUT_MS = 10000
@@ -16,15 +16,18 @@ export const MAX_TIMEOUT_MS = 30000
 export const MAX_OUTPUT_BYTES = 32 * 1024
 export const MAX_COMMAND_CHARS = 4000
 
-// PowerShell cmdlets that only read.
-const PS_VERBS = new Set([
-  "get-childitem",
-  "get-item",
-  "get-content",
-  "select-string",
-  "test-path",
-  "measure-object",
+// Read-only filesystem verbs, implemented in-process on every platform.
+const INPROC_VERBS = new Set(["ls", "cat", "head", "tail", "wc", "stat", "test"])
+
+// Cross-platform aliases mapped to the same in-process handlers.
+const ALIASES = new Map([
+  ["get-childitem", "ls"],
+  ["get-content", "cat"],
+  ["get-item", "stat"],
+  ["test-path", "test"],
 ])
+
+const TEST_FILE_FLAGS = new Set(["-e", "-f", "-d", "-s"])
 
 const GIT_READ_SUBCOMMANDS = new Set([
   "status",
@@ -197,9 +200,113 @@ export function findForbiddenSequence(command) {
   return null
 }
 
+// Validates the arguments of an in-process verb and returns canonical opArgs,
+// so the alias and the native spelling hit the exact same handler.
+function validateInproc(op, args) {
+  if (op === "ls") {
+    let showHidden = false
+    const paths = []
+    for (const arg of args) {
+      if (arg === "-a") showHidden = true
+      else if (arg.includes("--hyperlink")) return { ok: false, reason: "ls --hyperlink not allowed" }
+      else if (arg.startsWith("-")) return { ok: false, reason: `ls option not allowed: ${arg}` }
+      else paths.push(arg)
+    }
+    if (paths.length > 1) return { ok: false, reason: "ls accepts at most one path" }
+    const opArgs = []
+    if (showHidden) opArgs.push("-a")
+    if (paths.length) opArgs.push(paths[0])
+    return { ok: true, opArgs }
+  }
+  if (op === "cat") {
+    for (const arg of args) {
+      if (arg.startsWith("-")) return { ok: false, reason: `cat option not allowed: ${arg}` }
+    }
+    if (!args.length) return { ok: false, reason: "cat needs at least one file" }
+    return { ok: true, opArgs: args.slice() }
+  }
+  if (op === "head" || op === "tail") {
+    if (op === "tail") {
+      for (const arg of args) {
+        if (
+          arg === "-f" ||
+          arg === "-F" ||
+          arg.startsWith("--follow") ||
+          arg.startsWith("--retry") ||
+          arg.startsWith("--pid") ||
+          /^-[^-]*[fF]/.test(arg)
+        ) {
+          return { ok: false, reason: `tail follow flag not allowed: ${arg}` }
+        }
+      }
+    }
+    let lines = 10
+    let file = null
+    for (let i = 0; i < args.length; ) {
+      const arg = args[i]
+      if (arg === "-n") {
+        const next = args[i + 1]
+        if (next == null || !/^\d+$/.test(next)) {
+          return { ok: false, reason: `${op} -n needs a non-negative integer` }
+        }
+        lines = Number(next)
+        i += 2
+      } else if (/^-n\d+$/.test(arg)) {
+        lines = Number(arg.slice(2))
+        i++
+      } else if (/^--lines=\d+$/.test(arg)) {
+        lines = Number(arg.slice("--lines=".length))
+        i++
+      } else if (arg.startsWith("-")) {
+        return { ok: false, reason: `${op} option not allowed: ${arg}` }
+      } else {
+        if (file !== null) return { ok: false, reason: `${op} accepts one file` }
+        file = arg
+        i++
+      }
+    }
+    if (file === null) return { ok: false, reason: `${op} needs a file` }
+    return { ok: true, opArgs: ["-n", String(lines), file] }
+  }
+  if (op === "wc") {
+    let mode = null
+    const files = []
+    for (const arg of args) {
+      if (arg === "-l" || arg === "-w" || arg === "-c") {
+        if (mode) return { ok: false, reason: "wc accepts one of -l|-w|-c" }
+        mode = arg
+      } else if (arg.startsWith("-")) {
+        return { ok: false, reason: `wc option not allowed: ${arg}` }
+      } else {
+        files.push(arg)
+      }
+    }
+    if (files.length !== 1) return { ok: false, reason: "wc needs exactly one file" }
+    return { ok: true, opArgs: mode ? [mode, files[0]] : [files[0]] }
+  }
+  if (op === "stat") {
+    for (const arg of args) {
+      if (arg.startsWith("-")) return { ok: false, reason: `stat option not allowed: ${arg}` }
+    }
+    if (args.length !== 1) return { ok: false, reason: "stat needs exactly one path" }
+    return { ok: true, opArgs: [args[0]] }
+  }
+  if (op === "test") {
+    if (args.length !== 2 || !TEST_FILE_FLAGS.has(args[0])) {
+      return { ok: false, reason: "test is allowed only as: test -e|-f|-d|-s <path>" }
+    }
+    if (!args[1] || args[1].startsWith("-")) {
+      return { ok: false, reason: "test needs a non-option path" }
+    }
+    return { ok: true, opArgs: [args[0], args[1]] }
+  }
+  return { ok: false, reason: `verb not in allowlist: ${op}` }
+}
+
 // Validates one command string. Returns { ok, argv, verb, kind, cwdIndex? }
-// or { ok:false, reason }. kind is "pwsh" | "rg" | "git" | "node".
-export function validateCommand(command) {
+// or { ok:false, reason }. kind is "inproc" | "rg" | "git" | "node".
+// In-process verbs and aliases are accepted identically on every platform.
+export function validateCommand(command, opts = {}) {
   const raw = String(command ?? "").trim()
   if (!raw) return { ok: false, reason: "command is required" }
   if (raw.length > MAX_COMMAND_CHARS) {
@@ -221,13 +328,27 @@ export function validateCommand(command) {
 
   const head = argv[0].toLowerCase()
 
-  if (PS_VERBS.has(head)) {
-    for (const token of argv) {
-      if (PS_ARG_FORBIDDEN.test(token)) {
-        return { ok: false, reason: `rejected PowerShell metacharacter in argument: ${token}` }
+  const isAlias = ALIASES.has(head)
+  if (isAlias || (INPROC_VERBS.has(head) && argv[0] === head)) {
+    if (isAlias) {
+      for (const token of argv) {
+        if (PS_ARG_FORBIDDEN.test(token)) {
+          return { ok: false, reason: `rejected PowerShell metacharacter in argument: ${token}` }
+        }
       }
     }
-    return { ok: true, argv, verb: head, kind: "pwsh" }
+    const op = isAlias ? ALIASES.get(head) : head
+    let rawArgs = argv.slice(1)
+    if (isAlias && head === "test-path") {
+      if (rawArgs.length === 2 && rawArgs[0].toLowerCase() === "-path") rawArgs = [rawArgs[1]]
+      if (rawArgs.length !== 1) {
+        return { ok: false, reason: "Test-Path is allowed only as: Test-Path [-Path] <path>" }
+      }
+      rawArgs = ["-e", rawArgs[0]]
+    }
+    const validated = validateInproc(op, rawArgs)
+    if (!validated.ok) return validated
+    return { ok: true, argv, verb: op, op, opArgs: validated.opArgs, kind: "inproc" }
   }
 
   if (head === "rg") {
@@ -346,77 +467,15 @@ export function capCombined(stdout, stderr, max = MAX_OUTPUT_BYTES) {
   }
 }
 
-// Single-quotes one PowerShell argument. PowerShell escapes a literal quote by
-// doubling it, so the rebuilt script can never break out of its quotes.
-export function psQuote(value) {
-  return "'" + String(value).replace(/'/g, "''") + "'"
-}
+// Kept as an exported no-op for callers that reset the old pwsh cache; no
+// PowerShell interpreter is resolved or spawned anymore.
+export function resetShellCache() {}
 
-// Rebuilds the -Command payload from the already-validated argv. The parser is
-// therefore the execution boundary: nothing the user typed is passed through
-// raw, and the verb must be on the allowlist again here.
-export function buildPowerShellScript(argv) {
-  const list = Array.isArray(argv) ? argv : []
-  if (!list.length) throw new Error("cannot build a PowerShell script from an empty argv")
-  if (!PS_VERBS.has(String(list[0]).toLowerCase())) {
-    throw new Error(`verb not in allowlist: ${list[0]}`)
-  }
-  return "& " + list.map(psQuote).join(" ")
-}
-
-// Cached pwsh-vs-powershell.exe decision. Probing is existence-only, so exactly
-// one interpreter is ever launched; the fallback relies on PATH.
-let shellDecision = null
-
-export function resetShellCache() {
-  shellDecision = null
-}
-
-export function resolvePowerShell(opts = {}) {
-  if (opts.shellPath) return opts.shellPath
-  if (shellDecision) return shellDecision
-  const exists = typeof opts.exists === "function" ? opts.exists : existsSync
-  const env = opts.env || process.env
-  const platform = opts.platform || process.platform
-  if (env.READ_SHELL_PWSH) {
-    shellDecision = env.READ_SHELL_PWSH
-    return shellDecision
-  }
-  const candidates = []
-  if (platform === "win32") {
-    const pf = env.ProgramFiles || "C:\\Program Files"
-    const pf86 = env["ProgramFiles(x86)"] || "C:\\Program Files (x86)"
-    const root = env.SystemRoot || "C:\\Windows"
-    candidates.push(
-      path.join(pf, "PowerShell", "7", "pwsh.exe"),
-      path.join(pf, "PowerShell", "6", "pwsh.exe"),
-      path.join(pf86, "PowerShell", "7", "pwsh.exe"),
-      path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
-    )
-  } else {
-    candidates.push("/usr/bin/pwsh", "/usr/local/bin/pwsh", "/opt/microsoft/powershell/7/pwsh")
-  }
-  for (const candidate of candidates) {
-    if (exists(candidate)) {
-      shellDecision = candidate
-      return shellDecision
-    }
-  }
-  shellDecision = platform === "win32" ? "powershell.exe" : "pwsh"
-  return shellDecision
-}
-
-// Builds the spawn call. PowerShell cmdlets run the rebuilt script as ONE argv
-// element after -Command. Native binaries keep their parsed argument array.
-export function buildSpawnSpec(parsed, cwd, opts = {}) {
-  if (parsed.kind === "pwsh") {
-    const script = buildPowerShellScript(parsed.argv)
-    return {
-      file: resolvePowerShell(opts),
-      args: ["-NoProfile", "-NonInteractive", "-Command", script],
-      cwd,
-      script,
-    }
+// Builds the spawn call. In-process verbs never spawn: file is null. Native
+// binaries keep their parsed argument array with shell:false.
+export function buildSpawnSpec(parsed, cwd) {
+  if (parsed.kind === "inproc") {
+    return { file: null, args: [], cwd }
   }
   const file = parsed.kind === "node" ? process.env.READ_SHELL_NODE || "node" : parsed.argv[0]
   return { file, args: parsed.argv.slice(1), cwd }
@@ -474,17 +533,160 @@ export async function prepareReadShell(ctx, args, context) {
   return { ok: true, baseDir: dir.directory }
 }
 
+function resolveInProcPath(cwd, p) {
+  const s = String(p)
+  return path.isAbsolute(s) ? path.normalize(s) : path.resolve(cwd, s)
+}
+
+function lineTerminated(lines) {
+  return lines.length ? lines.join("\n") + "\n" : ""
+}
+
+function splitTextLines(text) {
+  if (!text) return []
+  const parts = text.split("\n")
+  if (parts[parts.length - 1] === "") parts.pop()
+  return parts
+}
+
+// Executes one in-process read-only verb. Returns { stdout, stderr, exitCode }.
+function executeInProc(op, args, cwd) {
+  if (op === "ls") {
+    const showHidden = args[0] === "-a"
+    const targetArg = showHidden ? args[1] : args[0]
+    const target = targetArg ? resolveInProcPath(cwd, targetArg) : cwd
+    const entries = []
+    for (const entry of readdirSync(target, { withFileTypes: true })) {
+      if (!showHidden && entry.name.startsWith(".")) continue
+      let isDir = entry.isDirectory()
+      if (entry.isSymbolicLink()) {
+        try {
+          isDir = statSync(path.join(target, entry.name)).isDirectory()
+        } catch {
+          isDir = false
+        }
+      }
+      entries.push({ name: entry.name, isDir })
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    return {
+      stdout: lineTerminated(entries.map((e) => (e.isDir ? e.name + "/" : e.name))),
+      stderr: "",
+      exitCode: 0,
+    }
+  }
+  if (op === "cat") {
+    let out = ""
+    for (const file of args) out += readFileSync(resolveInProcPath(cwd, file), "utf8")
+    return { stdout: out, stderr: "", exitCode: 0 }
+  }
+  if (op === "head" || op === "tail") {
+    const n = Number(args[1])
+    const lines = splitTextLines(readFileSync(resolveInProcPath(cwd, args[2]), "utf8"))
+    let selected
+    if (op === "head") selected = lines.slice(0, n)
+    else selected = n === 0 ? [] : lines.slice(-n)
+    return { stdout: lineTerminated(selected), stderr: "", exitCode: 0 }
+  }
+  if (op === "wc") {
+    const two = args.length === 2
+    const mode = two ? args[0] : null
+    const fileArg = two ? args[1] : args[0]
+    const buf = readFileSync(resolveInProcPath(cwd, fileArg))
+    const text = buf.toString("utf8")
+    const lines = (text.match(/\n/g) || []).length
+    const words = (text.match(/\S+/g) || []).length
+    const bytes = buf.length
+    let stdout
+    if (mode === "-l") stdout = `${lines} ${fileArg}\n`
+    else if (mode === "-w") stdout = `${words} ${fileArg}\n`
+    else if (mode === "-c") stdout = `${bytes} ${fileArg}\n`
+    else stdout = `${lines} ${words} ${bytes} ${fileArg}\n`
+    return { stdout, stderr: "", exitCode: 0 }
+  }
+  if (op === "stat") {
+    const st = statSync(resolveInProcPath(cwd, args[0]))
+    const info = {
+      path: args[0],
+      size: st.size,
+      isDirectory: st.isDirectory(),
+      isFile: st.isFile(),
+      mtime: st.mtime.toISOString(),
+    }
+    return { stdout: JSON.stringify(info) + "\n", stderr: "", exitCode: 0 }
+  }
+  if (op === "test") {
+    const flag = args[0]
+    let passed = false
+    try {
+      const st = statSync(resolveInProcPath(cwd, args[1]))
+      passed =
+        flag === "-e"
+          ? true
+          : flag === "-f"
+            ? st.isFile()
+            : flag === "-d"
+              ? st.isDirectory()
+              : flag === "-s"
+                ? st.size > 0
+                : false
+    } catch {
+      passed = false
+    }
+    return { stdout: "", stderr: "", exitCode: passed ? 0 : 1 }
+  }
+  throw new Error(`verb not in allowlist: ${op}`)
+}
+
+function runInProc(parsed, command, wd, timeout_ms, started, opts) {
+  const maxBytes = Number.isFinite(opts.maxOutputBytes) ? opts.maxOutputBytes : MAX_OUTPUT_BYTES
+  let stdout = ""
+  let stderr = ""
+  let exit_code = 0
+  try {
+    const r = executeInProc(parsed.op, parsed.opArgs, wd.cwd)
+    stdout = r.stdout
+    stderr = r.stderr
+    exit_code = r.exitCode
+  } catch (e) {
+    stderr = `${parsed.op}: ${String((e && e.message) || e)}\n`
+    exit_code = 1
+  }
+  const capped = capCombined(stripAnsi(stdout), stripAnsi(stderr), maxBytes)
+  return {
+    ok: exit_code === 0,
+    command,
+    verb: parsed.verb,
+    argv: parsed.argv,
+    in_process: true,
+    spawn: { file: null, args: [], shell: false },
+    cwd: wd.cwd,
+    timeout_ms,
+    exit_code,
+    signal: null,
+    timed_out: false,
+    stdout: capped.stdout,
+    stderr: capped.stderr,
+    truncated: capped.truncated,
+    duration_ms: Date.now() - started,
+    error: exit_code === 0 ? null : capped.stderr.trim() || `command failed with exit code ${exit_code}`,
+  }
+}
+
 export async function runReadShell(input = {}, opts = {}) {
   const started = Date.now()
   const command = String((input && input.command) ?? "").trim()
-  const parsed = validateCommand(command)
+  const parsed = validateCommand(command, { platform: opts.platform })
   if (!parsed.ok) return { ok: false, command, error: parsed.reason }
 
   const wd = resolveWorkdir(input && input.workdir, opts.baseDir)
   if (!wd.ok) return { ok: false, command, error: wd.reason }
 
   const timeout_ms = clampTimeout(input && input.timeout_ms)
-  const spec = buildSpawnSpec(parsed, wd.cwd, { shellPath: opts.shellPath, exists: opts.exists })
+  if (parsed.kind === "inproc") {
+    return runInProc(parsed, command, wd, timeout_ms, started, opts)
+  }
+  const spec = buildSpawnSpec(parsed, wd.cwd)
   const spawnFn = typeof opts.spawn === "function" ? opts.spawn : nodeSpawn
   const maxBytes = Number.isFinite(opts.maxOutputBytes) ? opts.maxOutputBytes : MAX_OUTPUT_BYTES
 
@@ -505,6 +707,7 @@ export async function runReadShell(input = {}, opts = {}) {
         command,
         verb: parsed.verb,
         argv: parsed.argv,
+        in_process: false,
         spawn: { file: spec.file, args: spec.args, shell: false },
         cwd: wd.cwd,
         timeout_ms,

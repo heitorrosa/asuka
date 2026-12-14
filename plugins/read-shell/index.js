@@ -2,9 +2,10 @@
 //
 // One tool, read_shell({command, workdir?, timeout_ms?}). The command must
 // match the allowlist in ./allowlist.js; anything else is rejected before a
-// process exists. For PowerShell the -Command string is rebuilt from the
-// validated argv (single-quoted args), so the parser is the execution
-// boundary. Native binaries run through spawn(shell:false) with an argv array.
+// process exists. Read-only filesystem verbs (ls, cat, head, tail, wc, stat,
+// test, plus the Get-ChildItem/Get-Content/Get-Item/Test-Path aliases) run
+// in-process via node:fs on every platform. Native binaries run through
+// spawn(shell:false) with an argv array.
 //
 // The router keeps permission "shell: deny". This plugin asserts its own
 // permission, action "read_shell", before running anything.
@@ -18,9 +19,11 @@ import {
 
 const DESCRIPTION =
   "Run one read-only command and return JSON {ok, exit_code, stdout, stderr, truncated}." +
-  " Allowed verbs only: Get-ChildItem, Get-Item, Get-Content, Select-String, Test-Path," +
-  " Measure-Object, rg, node --check <file>, and git status|diff|log|show|branch|rev-parse|" +
-  "ls-files|grep (read flags only). Rejected: ; && || | > >> < backticks $() and write verbs." +
+  " Allowed verbs (same on Windows and Linux): ls [-a] [path], cat <file...>, head [-n N] <file>," +
+  " tail [-n N] <file>, wc [-l|-w|-c] <file>, stat <path>, test -e|-f|-d|-s <path>," +
+  " aliases Get-ChildItem, Get-Content, Get-Item, Test-Path [-Path] <path>, rg, node --check <file>," +
+  " and git status|diff|log|show|branch|rev-parse|ls-files|grep (read flags only)." +
+  " Rejected: ; && || | > >> < backticks $() and write verbs." +
   " No shell is involved. Output capped at 32 KiB, timeout capped at 30000 ms."
 
 export default Plugin.define({
