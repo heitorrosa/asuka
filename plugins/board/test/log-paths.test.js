@@ -46,8 +46,9 @@ test("log paths: default to the production board logs", () => {
   delete process.env.BOARD_ADMISSION_LOG;
   assert.equal(hookTraceLogPath(), DEFAULT_HOOK_TRACE_LOG);
   assert.equal(admissionLogPath(), DEFAULT_ADMISSION_LOG);
-  assert.equal(DEFAULT_HOOK_TRACE_LOG, "C:/Users/Administrator/.local/share/opencode/board/hook-trace.log");
-  assert.equal(DEFAULT_ADMISSION_LOG, "C:/Users/Administrator/.local/share/opencode/board/admission.log");
+  const expectedDir = path.join(os.homedir(), ".local", "share", "opencode", "board").replace(/\\/g, "/");
+  assert.equal(DEFAULT_HOOK_TRACE_LOG, expectedDir + "/hook-trace.log");
+  assert.equal(DEFAULT_ADMISSION_LOG, expectedDir + "/admission.log");
 });
 
 test("log paths: env overrides are used", () => {

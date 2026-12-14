@@ -32,7 +32,7 @@ export const DEFAULT_CONFIG = {
   rate_limit_burst: 3,
   wake_cooldown_ms: 60000,
   review_wake: true,
-  log_dir: "C:/Users/Administrator/.local/share/opencode/board",
+  log_dir: path.join(os.homedir(), ".local", "share", "opencode", "board").replace(/\\/g, "/"),
   max_log_bytes: 1048576,
 };
 

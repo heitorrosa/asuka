@@ -2,6 +2,7 @@
 // load time without a relative import cycle; parity.test.js forbids those.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 // When the hooks module was last loaded. A board module can outlive edits to
@@ -14,9 +15,11 @@ export function markLoaded() {
 }
 
 // Production log locations. Tests point BOARD_*_LOG at a temp dir so their
-// PIDs never append to the live logs. Kept as forward-slash literals so the
+// PIDs never append to the live logs. Normalized to forward slashes so the
 // default path string is stable across platforms.
-export const DEFAULT_LOG_DIR = "C:/Users/Administrator/.local/share/opencode/board";
+export const DEFAULT_LOG_DIR = path
+  .join(os.homedir(), ".local", "share", "opencode", "board")
+  .replace(/\\/g, "/");
 export const DEFAULT_MAX_LOG_BYTES = 1024 * 1024;
 export const DEFAULT_ADMISSION_LOG = DEFAULT_LOG_DIR + "/admission.log";
 export const DEFAULT_HOOK_TRACE_LOG = DEFAULT_LOG_DIR + "/hook-trace.log";

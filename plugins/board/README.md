@@ -190,7 +190,7 @@ values match the defaults.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `log_dir` | `C:/Users/Administrator/.local/share/opencode/board` | Directory for `admission.log` and `hook-trace.log`. |
+| `log_dir` | `~/.local/share/opencode/board` | Directory for `admission.log` and `hook-trace.log`. |
 | `max_log_bytes` | `1048576` | One-file rotation cap per log. |
 
 `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG` override the two log paths

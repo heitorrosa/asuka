@@ -94,7 +94,7 @@ test("parity: loadConfig({}) matches config.json plus only board_dir", () => {
 });
 
 test("parity: live and fork config.json share the same key set", () => {
-  const livePath = "C:/Users/Administrator/.config/opencode/plugins/board/config.json";
+  const livePath = path.join(os.homedir(), ".config", "opencode", "plugins", "board", "config.json");
   const ourJson = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf8"));
   const liveJson = JSON.parse(fs.readFileSync(livePath, "utf8"));
   // Values may be locally overridden in the live install; only the key set must match.
