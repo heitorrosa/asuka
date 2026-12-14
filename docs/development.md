@@ -45,17 +45,17 @@ cp -r asuka ~/.config/opencode
 
 Then restart OpenCode so agents, plugins and skills are picked up (`README.md:23-31`). Local plugins under `plugins/<name>/` autoload; only registry packages are listed in `opencode.json`.
 
-There is no dedicated `.dotfiles` sync script in this repo. The install is a plain copy, and `~/.config/opencode` is itself a git repository, so keeping it in a dotfiles setup means committing that directory. `scripts/sync-version.mjs` is unrelated to deployment: it propagates `package.json`'s version into `VERSION`, `src/constants.ts`, the plugin manifest and the README/INSTALL tags.
+There is no dedicated `.dotfiles` sync script in this repo. The install is a plain copy, and `~/.config/opencode` is itself a git repository, so keeping it in a dotfiles setup means committing that directory. `scripts/sync-version.py` is unrelated to deployment: it propagates `package.json`'s version into `VERSION`, `src/constants.ts`, the plugin manifest and the README/INSTALL tags.
 
 ## Scripts
 
-Scripts that run on both platforms ship twice, as a PowerShell and a shell variant; `sync-version.mjs` is Node-only:
+The scripts are Python 3, standard library only, one file each:
 
 | Script | Purpose |
 | --- | --- |
-| `check-doc-changes` | fail when behavior files change without docs |
-| `model-router` | model routing helper |
-| `sync-version.mjs` | version propagation |
+| `check-doc-changes.py` | fail when behavior files change without docs |
+| `model-router.py` | model routing helper |
+| `sync-version.py` | version propagation |
 
 ## Multi-OS notes
 
@@ -63,6 +63,6 @@ Windows is the reference platform:
 
 - `shell: pwsh` in `opencode.json`; `read_shell` speaks PowerShell and rejects `;`, `&&`, `||`, pipes, redirection, backticks and `$()`.
 - Absolute Windows paths appear in config (node binary, Moonlight data dir), board defaults (`C:/Users/Administrator/.local/share/opencode/board`) and the plugin log directory.
-- The `.ps1` scripts are the native variants; the `.sh` ones are ports that need bash and POSIX tooling.
+- The scripts are Python 3: run them with `python` on Windows and `python3` on Linux.
 
 On Linux the harness would need an overlay: a POSIX shell instead of pwsh, path settings, a POSIX process model, and the `.sh` scripts. The board plugin itself is Node and mostly portable, but its default paths and the `read_shell` allowlist are Windows-shaped.

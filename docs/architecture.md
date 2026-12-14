@@ -17,7 +17,7 @@ OpenCode host
 │   └── vision/                            image description for text-only models
 ├── skills/                                on-demand SKILL.md workflows
 ├── commands/                              slash commands
-└── scripts/                               doc checks, sync, model routing
+└── scripts/                               Python: doc checks, sync, model routing
 ```
 
 Installed, the tree is copied into `~/.config/opencode` and OpenCode autoloads it: plugins from `plugins/<name>/`, agents from `agents/`, skills from `skills/*/SKILL.md`.

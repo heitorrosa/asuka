@@ -52,6 +52,6 @@ The harness is Windows-first:
 - `shell: pwsh`, so every shell command and every snippet in these docs is PowerShell. No `&&`, no `head`/`tail`/`sed`, no pipes in `read_shell`.
 - Absolute Windows paths are the norm: the board state under `C:\Users\Administrator\.local\share\opencode\board`, plugins under `C:\Users\Administrator\.config\opencode\plugins`, the Moonlight node binary under `C:\Program Files\nodejs\node.exe`.
 - Log paths default to `C:/Users/Administrator/.local/share/opencode/board`; `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG` override them.
-- Scripts ship in pairs (`scripts/*.ps1` and `scripts/*.sh`); the `.ps1` variants are the ones that run natively here.
+- Scripts are Python 3 (`scripts/*.py`, standard library only); run them with `python` on Windows and `python3` on Linux.
 
-On Linux most of the configuration still works, but the pwsh shell, the absolute paths, the Windows process model and the `.ps1` scripts would need an overlay.
+On Linux most of the configuration still works, but the pwsh shell, the absolute paths, the Windows process model and the Python scripts would need an overlay.
