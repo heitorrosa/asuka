@@ -11,7 +11,7 @@ This file is the immutable checklist. Update only `[ ]` to `[x]` with concrete e
 - [ ] CTRL-05 Re-read MISSION.md and STATE.md at every phase/act transition and immediately after any context compaction.
 - [ ] CTRL-06 Compile every machine-checkable invariant and gate into automated assertions inside the hillclimb gate script; enforcement lives in code, not model attention.
 - [ ] CTRL-07 Declare final completion only when every MISSION.md item has concrete trace, test, or telemetry evidence.
-- [ ] CTRL-08 Record a complete multi-trial Baseline 0 across the frozen Tiers 1-4 development and held-out suites before Act I.
+- [x] CTRL-08 Record a complete multi-trial Baseline 0 across the frozen Tiers 1-4 development and held-out suites before Act I. [2026-12-24: Baseline 0 ran 21 tasks x 5 trials (105 traces) across Tiers 1-4 dev+held-out; 3/105 passed; raw traces external; summary/report in optimization/experiments/baseline0; baseline commit 6eddf31 merged at c21b194]
 - [ ] CTRL-09 Promote verified winning commits to the target branch only after full multi-trial development and held-out gating; keep candidate mutations isolated in the sandbox worktree until then.
 
 ## Immutable harness invariants

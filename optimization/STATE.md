@@ -1,7 +1,7 @@
 # STATE - Harness RL Optimization Campaign
 
 Updated: 2026-12-24
-Phase: Phase 1 complete: isolated harness, frozen Tiers 1-5 suites, and Baseline 0 recorded; Act I ready
+Phase: Phase 1 complete: isolated harness, frozen Tiers 1-5 suites, and Baseline 0 recorded; Act I ready (MISSION/STATE sync: CTRL-08 marked in MISSION.md)
 Act: Act I (root-cause friction elimination) - pending first iteration
 
 ## Active hypothesis
@@ -11,8 +11,8 @@ Act: Act I (root-cause friction elimination) - pending first iteration
 
 ## MISSION coverage
 - Total IDs: 104
-- Checked: 3 / 104 (CTRL-01, CTRL-02, CTRL-03)
-- Remaining: 101 / 104
+- Checked: 4 / 104 (CTRL-01, CTRL-02, CTRL-03, CTRL-08)
+- Remaining: 100 / 104
 
 ## Metrics
 - Baseline 0: 3/105 overall (2.857%); dev 1/60 (1.667%), held-out 2/45 (4.444%); 21 tasks x 5 trials, Tiers 1-4; 105 raw traces at /home/h/.local/share/opencode/harness-runs/baseline0/traces.jsonl.
