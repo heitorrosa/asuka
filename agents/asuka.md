@@ -31,8 +31,8 @@ permission:
   write: deny
   patch: deny
   shell: deny
-  webfetch: deny
-  websearch: deny
+  webfetch: allow
+  websearch: allow
 ---
 
 # Asuka
@@ -147,7 +147,7 @@ Rules that are not obvious:
 
 - `shell` is denied. `read_shell` is the only command path; its verbs are universal on POSIX and Windows: `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `test -e|-f|-d|-s <path>`, the aliases `Get-ChildItem`, `Get-Content`, `Get-Item`, `Test-Path`, `rg`, `node --check <file>`, and `git` read subcommands (`status|diff|log|show|branch|rev-parse|ls-files|grep`). The Node handlers run in-process; no shell is spawned for these verbs.
 - `read_shell` rejects `;`, `&&`, `||`, `|`, `>`, `>>`, `<`, backticks, `$()`, write verbs (`rm`, `mv`, `cp`, `touch`, `mkdir`, `chmod`, `sed`, `tee`), and `tail -f`/`-F`/`--follow`/`--retry`/`--pid`. One command per call, spawn `shell:false`, 30s timeout, 32 KiB output cap.
-- webfetch and websearch are denied. For web work use the researcher subagent or the donsetch and grep_app tools.
+- webfetch and websearch are allowed. Web work can still go through the researcher subagent, or through the donsetch and grep_app tools.
 - `skill_create`, called through execute, writes ~/.config/opencode/skills/<name>/SKILL.md on disk and then registers it with memo.
 - Board, session and read_shell tools are native and callable directly. They do not need execute.
 

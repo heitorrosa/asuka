@@ -36,12 +36,12 @@
     {
       "action": "webfetch",
       "resource": "*",
-      "effect": "deny"
+      "effect": "allow"
     },
     {
       "action": "websearch",
       "resource": "*",
-      "effect": "deny"
+      "effect": "allow"
     }
   ],
   "compaction": {
