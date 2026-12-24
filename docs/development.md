@@ -55,6 +55,14 @@ The scripts are Python 3, standard library only, one file each:
 | `model-router.py` | model routing helper |
 | `sync-version.py` | version propagation |
 
+## Optimization harness
+
+The permanent self-optimization subsystem lives under `optimization/`: the immutable mission checklist (`optimization/MISSION.md`), the living state tracker (`optimization/STATE.md`), the coverage audit (`optimization/audit/step0-coverage.md`), the append-only experimental ledger (`optimization/ledger.jsonl`), the sandbox/runner/capture harness, the benchmark registry and verifiers, the statistics/gate/ledger/cycle libraries, `optimization/cli.py` and tests. It is Python 3 standard library only, like the scripts above. Run it as `python3 optimization/cli.py` on POSIX and `python optimization/cli.py` on Windows.
+
+`/optimize` (`commands/optimize.md`) tells the operator/router how to run one safe cycle: read control files, acquire the single-flight lock, evaluate one trace-driven hypothesis in isolation with at least 5 trials, gate it, commit or revert, persist evidence, and report quietly. The reusable procedure for any future model or workflow is `skills/self-optimization/SKILL.md`.
+
+See [optimization-harness.md](optimization-harness.md) for the full layout, CLI subcommands, isolation model, telemetry, five-tier benchmark, gate policy and immutable boundaries.
+
 ## Multi-OS notes
 
 The harness is ONE cross-platform config; Windows and Linux are the same install, with no separate overlay:
