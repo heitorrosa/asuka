@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.util
 import json
 import os
 import shutil
@@ -52,6 +53,10 @@ DEFAULT_TIMEOUT_S = 300
 
 class RuntimeUnavailable(RuntimeError):
     """Raised when parallel Phase 0 harness/benchmark modules are absent."""
+
+
+class FreezeIntegrityError(RuntimeUnavailable):
+    """Raised when frozen benchmark tiers drifted from freeze.json."""
 
 
 def _utc_now():
@@ -283,6 +288,73 @@ def select_tasks(tasks, tiers=None, splits=None, task_ids=None):
     return selected
 
 
+def _load_benchmark_freeze(benchmark_dir):
+    freeze_py = Path(benchmark_dir) / "freeze.py"
+    if freeze_py.is_file():
+        spec = importlib.util.spec_from_file_location("_harness_benchmark_freeze", freeze_py)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    return importlib.import_module("benchmark.freeze")
+
+
+def check_frozen_tier_integrity(selected_tasks, registry_path):
+    """Fail loudly if any selected task is in a frozen tier with drifted hashes."""
+    selected_tiers = set()
+    for task in selected_tasks or []:
+        if isinstance(task, dict):
+            try:
+                selected_tiers.add(int(task.get("tier")))
+            except (TypeError, ValueError):
+                continue
+    if not selected_tiers:
+        return None
+    reg_path = Path(registry_path)
+    benchmark_dir = reg_path.resolve().parent
+    try:
+        freeze_mod = _load_benchmark_freeze(benchmark_dir)
+        report = freeze_mod.verify_freeze(
+            registry_path=reg_path,
+            fixtures_path=benchmark_dir / "fixtures.py",
+            verifier_path=benchmark_dir / "verifiers.py",
+            freeze_path=benchmark_dir / "freeze.json",
+        )
+    except Exception as exc:
+        report = {
+            "ok": False,
+            "errors": ["freeze verification failed: %s: %s" % (type(exc).__name__, exc)],
+            "frozen_tiers": [],
+        }
+    frozen_tiers = report.get("frozen_tiers") or []
+    if not frozen_tiers:
+        frozen_tiers = [1, 2, 3, 4]
+    try:
+        frozen_set = {int(t) for t in frozen_tiers}
+    except (TypeError, ValueError):
+        frozen_set = {1, 2, 3, 4}
+    overlap = sorted(selected_tiers & frozen_set)
+    if overlap and not report.get("ok"):
+        errors = "; ".join(str(e) for e in (report.get("errors") or ["unknown drift"]))
+        raise FreezeIntegrityError(
+            "frozen benchmark tier integrity check FAILED for frozen tier(s) %s "
+            "(selected tiers %s): %s. Restore the frozen benchmark files or refresh "
+            "freeze.json only when authorized (python3 optimization/benchmark/freeze.py --verify); "
+            "draft Tier 5 runs are not blocked (use --tiers 5)."
+            % (",".join(str(t) for t in overlap),
+               ",".join(str(t) for t in sorted(selected_tiers)), errors)
+        )
+    return report
+
+
+def _preflight_freeze(repo_root, registry_path, tiers, splits, task_ids):
+    try:
+        reg_path, tasks = load_registry(repo_root, registry_path)
+    except RuntimeUnavailable as exc:
+        raise RuntimeUnavailable("harness/benchmark runtime unavailable: %s" % exc)
+    selected = select_tasks(tasks, tiers=tiers, splits=splits, task_ids=task_ids)
+    return check_frozen_tier_integrity(selected, reg_path)
+
+
 def _fixture_dir_for_trial(task_id, run_tag, trial_index):
     safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(task_id))[:48]
     return tempfile.mkdtemp(prefix="opt-fixture-%s-t%s-" % (safe, trial_index))
@@ -325,9 +397,25 @@ def _safe_cleanup(runtime, sandbox, teardown_errors):
         teardown_errors.append("cleanup_sandbox: %s: %s" % (type(exc).__name__, exc))
 
 
+def _capture_trace_path(sandbox, trace):
+    paths = trace.get("artifacts_paths") if isinstance(trace, dict) else None
+    if isinstance(paths, dict) and paths.get("trace"):
+        return str(paths["trace"])
+    root = getattr(sandbox, "root", None)
+    if root:
+        return str(Path(root) / "trace.json")
+    return None
+
+
+def _trial_trace_path(out_dir, task_id, trial_index, run_tag):
+    safe_task = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(task_id))[:48]
+    safe_tag = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(run_tag or "run"))[:32]
+    return Path(out_dir) / "trial-traces" / ("%s-t%d-%s.json" % (safe_task, int(trial_index), safe_tag))
+
+
 def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEFAULT_MODEL,
-              timeout_s=None, registry_path=None):
-    """Execute one task trial: fixture, sandbox, turns, verify, capture, teardown."""
+              timeout_s=None, registry_path=None, out_dir=None):
+    """Execute one task trial: fixture, sandbox, turns, capture, verify, teardown."""
     runtime = _normalize_runtime(runtime)
     task_id = str(task.get("id"))
     timeout = int(timeout_s if timeout_s is not None else task.get("timeout_s", DEFAULT_TIMEOUT_S))
@@ -339,6 +427,7 @@ def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEF
     turn_meta = []
     verify_result = {"pass": False, "checks": [], "metrics": {}}
     trace = {}
+    trace_path = None
     try:
         runtime["materialize_fixture"](task_id, fixture_dir)
         trial_id = "%s-t%d-%s" % (task_id, trial_index, run_tag)
@@ -370,11 +459,18 @@ def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEF
         http_url = task.get("expectations", {}).get("http_url", DEFAULT_HTTP_URL) if isinstance(task.get("expectations"), dict) else DEFAULT_HTTP_URL
         board_dir = getattr(sandbox, "board_dir", "")
         board_root = getattr(sandbox, "board_root", None) or board_dir
+        last_run = runs[-1] if runs else None
+        try:
+            captured = runtime["capture_trial"](sandbox, last_run, task_id=task_id, trial_index=trial_index)
+            trace = dict(captured) if isinstance(captured, dict) else {}
+        except Exception as exc:
+            trace = {"capture_error": "%s: %s" % (type(exc).__name__, exc)}
+        trace_path = _capture_trace_path(sandbox, trace)
         try:
             verify_result = runtime["verify_task"](
                 task_id, workdir=str(getattr(sandbox, "workdir", "")),
                 board_dir=str(board_dir), board_root=str(board_root),
-                trace_path=None, registry_path=reg_path, http_url=http_url,
+                trace_path=trace_path, registry_path=reg_path, http_url=http_url,
             )
         except Exception as exc:
             verify_result = {
@@ -385,12 +481,6 @@ def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEF
             }
         if not isinstance(verify_result, dict):
             verify_result = {"pass": bool(verify_result), "checks": [], "metrics": {}}
-        last_run = runs[-1] if runs else None
-        try:
-            captured = runtime["capture_trial"](sandbox, last_run, task_id=task_id, trial_index=trial_index)
-            trace = dict(captured) if isinstance(captured, dict) else {}
-        except Exception as exc:
-            trace = {"capture_error": "%s: %s" % (type(exc).__name__, exc)}
     finally:
         for run in reversed(runs):
             _safe_teardown(runtime, run, sandbox, teardown_errors)
@@ -413,6 +503,19 @@ def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEF
         if "harness_teardown_error" not in sigs:
             sigs.append("harness_teardown_error")
         trace["failure_signatures"] = sigs
+    if out_dir is not None:
+        try:
+            dest = _trial_trace_path(out_dir, task_id, trial_index, run_tag)
+            paths = trace.get("artifacts_paths")
+            if isinstance(paths, dict):
+                paths["trace"] = str(dest)
+            else:
+                trace["artifacts_paths"] = {"trace": str(dest)}
+            _write_json(dest, trace)
+        except Exception as exc:
+            trace.setdefault("trace_persist_errors", []).append(
+                "%s: %s" % (type(exc).__name__, exc)
+            )
     return trace
 
 
@@ -455,6 +558,7 @@ def run_batch(repo_root, out_dir, *, command="trial", trials=5, tiers=None, spli
     if splits is None:
         splits = ["dev", "heldout"]
     selected = select_tasks(tasks, tiers=tiers, splits=splits, task_ids=task_ids)
+    check_frozen_tier_integrity(selected, reg_path)
     run_tag = run_tag or uuid.uuid4().hex[:8]
     traces_path = out_dir / "traces.jsonl"
     if traces_path.exists():
@@ -471,6 +575,7 @@ def run_batch(repo_root, out_dir, *, command="trial", trials=5, tiers=None, spli
                 trace = run_trial(
                     task, trial_index, repo_root=repo_root, runtime=runtime,
                     run_tag=run_tag, model=model, registry_path=reg_path,
+                    out_dir=out_dir,
                 )
             except Exception as exc:
                 trace = _empty_error_trace(task, trial_index, exc)
@@ -573,6 +678,7 @@ def load_traces_from_dir(path):
 def _cmd_baseline(args):
     tiers = parse_tiers(args.tiers)
     splits = parse_splits(args.splits)
+    _preflight_freeze(Path(args.repo).resolve(), args.registry, tiers, splits, args.task_id or None)
     runtime = import_runtime(Path(args.repo).resolve())
     summary = run_batch(
         args.repo, args.out, command="baseline", trials=args.trials, tiers=tiers,
@@ -617,6 +723,7 @@ def _cmd_baseline(args):
 def _cmd_trial(args):
     tiers = parse_tiers(args.tiers)
     splits = parse_splits(args.splits)
+    _preflight_freeze(Path(args.repo).resolve(), args.registry, tiers, splits, args.task_id or None)
     runtime = import_runtime(Path(args.repo).resolve())
     summary = run_batch(
         args.repo, args.out, command="trial", trials=args.trials, tiers=tiers,

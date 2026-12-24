@@ -926,6 +926,7 @@ def capture_trial(
     if mismatch_sessions:
         trace["token_mismatch_sessions"] = mismatch_sessions
     trace["tool_source"] = tool_source
+    trace["tool_events"] = tool_records
 
     root.mkdir(parents=True, exist_ok=True)
     tmp = trace_path.with_suffix(".json.tmp")

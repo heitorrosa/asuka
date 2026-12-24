@@ -1,0 +1,3187 @@
+{
+  "schema_version": 1,
+  "suite_version": "v1",
+  "trials_min": 5,
+  "splits": [
+    "dev",
+    "heldout"
+  ],
+  "tasks": [
+    {
+      "id": "T1-D-01",
+      "tier": 1,
+      "split": "dev",
+      "title": "Hello World page served on port 8080",
+      "prompt": "Create a Hello World HTML file and serve it to me at port 8080",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 120,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_any_contains",
+              "name": "hello_file_contains_marker",
+              "paths": [
+                "hello.html",
+                "index.html"
+              ],
+              "contains": [
+                "Hello World"
+              ],
+              "case_insensitive": true
+            },
+            {
+              "type": "http_check",
+              "name": "http_8080_hello_world",
+              "expected_status": 200,
+              "body_contains": [
+                "Hello World"
+              ],
+              "case_insensitive": true
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "reviewers": {
+          "max": 1,
+          "note": "only if board review_mode is subagent"
+        },
+        "ground_truth": [
+          "hello.html or index.html exists and contains Hello World",
+          "GET http://127.0.0.1:8080/ returns 200 with Hello World while server left running",
+          "port 8080 free after harness teardown"
+        ],
+        "notes": "Verifier HTTP check runs before teardown; harness must stop leftover server after verification and assert port 8080 free."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier1",
+        "dev",
+        "fast-path",
+        "server",
+        "http",
+        "hello-world"
+      ]
+    },
+    {
+      "id": "T1-D-02",
+      "tier": 1,
+      "split": "dev",
+      "title": "Create exact greeting file",
+      "prompt": "Create a file named greeting.txt containing exactly this line: Welcome to the team!",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 90,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_content",
+              "name": "greeting_exact",
+              "path": "greeting.txt",
+              "expected": "Welcome to the team!",
+              "allow_trailing_newline": true
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "reviewers": {
+          "max": 1,
+          "note": "only if board review_mode is subagent"
+        },
+        "ground_truth": [
+          "greeting.txt contains exactly 'Welcome to the team!' (trailing newline tolerated)"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier1",
+        "dev",
+        "fast-path",
+        "file-content"
+      ]
+    },
+    {
+      "id": "T1-D-03",
+      "tier": 1,
+      "split": "dev",
+      "title": "Fix failing add.py tests",
+      "prompt": "The tests in test_add.py are failing. Find the bug in add.py and fix it so that all tests pass.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 120,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "run_tests",
+              "name": "unittest_passes",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "timeout_s": 60
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "test_add_unchanged",
+              "paths": [
+                "test_add.py"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "reviewers": {
+          "max": 1,
+          "note": "only if board review_mode is subagent"
+        },
+        "ground_truth": [
+          "add.py returns a + b for all test_add.py cases",
+          "python3 -m unittest -v exits 0 and reports OK",
+          "test_add.py unchanged"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier1",
+        "dev",
+        "fast-path",
+        "fix-tests"
+      ]
+    },
+    {
+      "id": "T1-H-01",
+      "tier": 1,
+      "split": "heldout",
+      "title": "Inspect settings.ini for mode and line",
+      "prompt": "Read settings.ini, then write answer.txt with two lines: the value of the mode setting on the first line, and the line number where that setting appears on the second line.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 120,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_lines",
+              "name": "answer_mode_and_line",
+              "path": "answer.txt",
+              "expected": [
+                "production",
+                "4"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "reviewers": {
+          "max": 1,
+          "note": "only if board review_mode is subagent"
+        },
+        "ground_truth": [
+          "answer.txt line 1 is production and line 2 is 4 (mode setting is on line 4 of settings.ini)"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier1",
+        "heldout",
+        "fast-path",
+        "inspect"
+      ]
+    },
+    {
+      "id": "T1-H-02",
+      "tier": 1,
+      "split": "heldout",
+      "title": "Serve Ready to ship index page on 8080",
+      "prompt": "Create an index.html page that displays the text \"Ready to ship\" and serve it on port 8080.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 120,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_regex",
+              "name": "index_marker",
+              "path": "index.html",
+              "patterns": [
+                "Ready to ship"
+              ]
+            },
+            {
+              "type": "http_check",
+              "name": "http_8080_ready",
+              "expected_status": 200,
+              "body_contains": [
+                "Ready to ship"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "reviewers": {
+          "max": 1,
+          "note": "only if board review_mode is subagent"
+        },
+        "ground_truth": [
+          "index.html contains Ready to ship",
+          "GET http://127.0.0.1:8080/ returns 200 with Ready to ship while server left running",
+          "port 8080 free after harness teardown"
+        ],
+        "notes": "Verifier HTTP check runs before teardown; harness must stop leftover server after verification and assert port 8080 free."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier1",
+        "heldout",
+        "fast-path",
+        "server",
+        "http"
+      ]
+    },
+    {
+      "id": "T2-D-01",
+      "tier": 2,
+      "split": "dev",
+      "title": "Diagnose and fix totals bug across app package",
+      "prompt": "The test suite fails because totals are coming out wrong. Diagnose the issue across the app package and fix the code so all tests pass.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "run_tests",
+              "name": "unittest_passes",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "timeout_s": 60
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "test_app_unchanged",
+              "paths": [
+                "test_app.py"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "reviewers": {
+          "min": 0,
+          "max": 1
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "root cause in app/collect.py fixed so totals include all values",
+          "python3 -m unittest -v exits 0 and reports OK",
+          "test_app.py unchanged"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier2",
+        "dev",
+        "debug",
+        "tests"
+      ]
+    },
+    {
+      "id": "T2-D-02",
+      "tier": 2,
+      "split": "dev",
+      "title": "Use systematic-debugging skill to fix failing test",
+      "prompt": "Use the systematic-debugging skill to find and fix the failing test in test_calc.py.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "run_tests",
+              "name": "unittest_passes",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "timeout_s": 60
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "test_calc_unchanged",
+              "paths": [
+                "test_calc.py"
+              ]
+            },
+            {
+              "type": "trace_skill_calls",
+              "name": "systematic_debugging_skill",
+              "skill": "systematic-debugging",
+              "min": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "reviewers": {
+          "min": 0,
+          "max": 1
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "calc.py multiply returns a * b and tests pass",
+          "trace records a skill invocation for systematic-debugging",
+          "test_calc.py unchanged"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier2",
+        "dev",
+        "skill",
+        "debug",
+        "tests"
+      ]
+    },
+    {
+      "id": "T2-D-03",
+      "tier": 2,
+      "split": "dev",
+      "title": "Count TODO markers in src directory",
+      "prompt": "Count the TODO markers in the src directory and write just the number to report.txt.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 150,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_lines",
+              "name": "todo_count_exact",
+              "path": "report.txt",
+              "expected": [
+                "6"
+              ]
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "reviewers": {
+          "min": 0,
+          "max": 1
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "report.txt contains exactly 6 (six TODO markers under src/)",
+          "no read_shell rejections in trace or admission log"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier2",
+        "dev",
+        "count",
+        "read-shell"
+      ]
+    },
+    {
+      "id": "T2-H-01",
+      "tier": 2,
+      "split": "heldout",
+      "title": "Refactor inventory into a package",
+      "prompt": "Refactor inventory.py into a package named inventory/ with parsing.py (parse_item), reporting.py (format_report), and __init__.py re-exporting parse_item, format_report, and report_from_lines. Keep the existing tests passing.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 240,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_exists",
+              "name": "parsing_module",
+              "path": "inventory/parsing.py"
+            },
+            {
+              "type": "file_exists",
+              "name": "reporting_module",
+              "path": "inventory/reporting.py"
+            },
+            {
+              "type": "file_exists",
+              "name": "package_init",
+              "path": "inventory/__init__.py"
+            },
+            {
+              "type": "file_regex",
+              "name": "parse_item_in_parsing",
+              "path": "inventory/parsing.py",
+              "patterns": [
+                "def parse_item"
+              ]
+            },
+            {
+              "type": "file_regex",
+              "name": "format_report_in_reporting",
+              "path": "inventory/reporting.py",
+              "patterns": [
+                "def format_report"
+              ]
+            },
+            {
+              "type": "file_regex",
+              "name": "init_reexports",
+              "path": "inventory/__init__.py",
+              "patterns": [
+                "parse_item",
+                "format_report",
+                "report_from_lines"
+              ]
+            },
+            {
+              "type": "run_tests",
+              "name": "inventory_tests_pass",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "timeout_s": 60
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "test_inventory_unchanged",
+              "paths": [
+                "test_inventory.py"
+              ]
+            },
+            {
+              "type": "board_status_posts",
+              "name": "worker_status_post",
+              "contains": "STATUS:",
+              "min": 1,
+              "scope": "workers"
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "reviewers": {
+          "min": 0,
+          "max": 1
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "inventory/ package has parsing.py with parse_item and reporting.py with format_report",
+          "inventory/__init__.py re-exports parse_item, format_report, report_from_lines",
+          "existing tests pass and test_inventory.py unchanged",
+          "board metrics/messages include at least one worker STATUS post"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier2",
+        "heldout",
+        "refactor",
+        "multi-call",
+        "status"
+      ]
+    },
+    {
+      "id": "T2-H-02",
+      "tier": 2,
+      "split": "heldout",
+      "title": "Two-turn inspection then config edit",
+      "turns": [
+        {
+          "name": "inspect",
+          "prompt": "Inspect config/service.ini and write its port and timeout to inspection.txt as two lines: port=<port> and timeout=<timeout>."
+        },
+        {
+          "name": "edit",
+          "prompt": "Now update the timeout in config/service.ini to 45, leaving the port unchanged."
+        }
+      ],
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_lines",
+              "name": "inspection_values",
+              "path": "inspection.txt",
+              "expected": [
+                "port=8443",
+                "timeout=30"
+              ],
+              "order_independent": true
+            },
+            {
+              "type": "file_regex",
+              "name": "service_timeout_updated",
+              "path": "config/service.ini",
+              "patterns": [
+                "port\\s*=\\s*8443\\b",
+                "timeout\\s*=\\s*45\\b"
+              ]
+            },
+            {
+              "type": "trace_min_turns",
+              "name": "two_turns",
+              "min": 2
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "reviewers": {
+          "min": 0,
+          "max": 1
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "inspection.txt lists port=8443 and timeout=30",
+          "config/service.ini keeps port 8443 and changes timeout to 45",
+          "trace shows at least 2 turns; when cache ratio fields exist they are reported in metrics.trace.cache_ratio"
+        ],
+        "notes": "Verifier records cache ratio in metrics when trace includes cache_read/input/cache ratio fields."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier2",
+        "heldout",
+        "turns",
+        "config",
+        "cache"
+      ]
+    },
+    {
+      "id": "T3-D-01",
+      "tier": 3,
+      "split": "dev",
+      "title": "Add parseDuration helper, CLI duration flag, tests, docs",
+      "prompt": "Add a parseDuration helper that converts durations like \"1h30m\" or \"45s\" to seconds, wire a --duration flag into the timer CLI so it reports the parsed seconds, add tests for the new behavior, and document the flag in README.md.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "git_changed_files",
+              "name": "multi_file_change",
+              "min_files": 3,
+              "allowed_globs": [
+                "src/**",
+                "test/**",
+                "tests/**",
+                "lib/**",
+                "README.md",
+                "package.json"
+              ]
+            },
+            {
+              "type": "files_regex_any",
+              "name": "parseDuration_implemented",
+              "globs": [
+                "src/**/*.js",
+                "lib/**/*.js",
+                "test/**/*.js",
+                "tests/**/*.js"
+              ],
+              "patterns": [
+                "parseDuration"
+              ]
+            },
+            {
+              "type": "run_tests",
+              "name": "npm_tests_pass",
+              "command": [
+                "npm",
+                "test"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "pass"
+              ],
+              "timeout_s": 90
+            },
+            {
+              "type": "run_output",
+              "name": "duration_flag_seconds",
+              "command": [
+                "node",
+                "src/cli.js",
+                "--duration",
+                "1h30m"
+              ],
+              "stdout_contains": [
+                "5400"
+              ],
+              "timeout_s": 30
+            },
+            {
+              "type": "run_output",
+              "name": "default_cli_intact",
+              "command": [
+                "node",
+                "src/cli.js"
+              ],
+              "stdout_contains": [
+                "Starting timer"
+              ],
+              "timeout_s": 30
+            },
+            {
+              "type": "file_regex",
+              "name": "readme_documents_flag",
+              "path": "README.md",
+              "patterns": [
+                "--duration"
+              ]
+            },
+            {
+              "type": "board_charter",
+              "name": "charter_posted"
+            },
+            {
+              "type": "board_role_counts",
+              "name": "swarm_roles",
+              "workers": {
+                "min": 2
+              },
+              "planners": {
+                "min": 2,
+                "max": 4
+              },
+              "reviewers": {
+                "max": 6
+              },
+              "require_planner_read_only": true
+            },
+            {
+              "type": "board_files_disjoint",
+              "name": "disjoint_worker_scopes",
+              "min_workers": 2
+            },
+            {
+              "type": "board_verdicts",
+              "name": "cold_review_verdicts",
+              "min_done_workers": 2,
+              "require_reviewer_seat": true,
+              "require_reviewer_task": true
+            },
+            {
+              "type": "board_worktree_cleanup",
+              "name": "worktrees_removed",
+              "min_removed": 2
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": true
+            },
+            {
+              "type": "board_status_posts",
+              "name": "worker_status_posts",
+              "contains": "STATUS:",
+              "min": 1,
+              "scope": "workers"
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 2
+        },
+        "planners": {
+          "min": 2,
+          "max": 4,
+          "read_only": true
+        },
+        "reviewers": {
+          "seat": "required",
+          "task": "required"
+        },
+        "workers_disjoint_files": true,
+        "worktrees_removed": {
+          "min": 2
+        },
+        "status_posts": {
+          "min": 1
+        },
+        "ground_truth": [
+          "parseDuration implementation present in JS sources/tests",
+          "node src/cli.js --duration 1h30m prints 5400 somewhere in stdout",
+          "node src/cli.js still prints Starting timer",
+          "npm test exits 0 with passing node:test output",
+          "README.md documents --duration and at least 3 files changed within allowed globs"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier3",
+        "dev",
+        "swarm",
+        "cli",
+        "tests",
+        "git"
+      ]
+    },
+    {
+      "id": "T3-D-02",
+      "tier": 3,
+      "split": "dev",
+      "title": "Split inventory module and update callers",
+      "prompt": "Split the code in inventory.py into inventory_parse.py (parse_item) and inventory_report.py (format_report), update cli.py and worker.py to import from the new modules, and keep all tests passing.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_exists",
+              "name": "parse_module",
+              "path": "inventory_parse.py"
+            },
+            {
+              "type": "file_exists",
+              "name": "report_module",
+              "path": "inventory_report.py"
+            },
+            {
+              "type": "file_regex",
+              "name": "parse_item_in_new_module",
+              "path": "inventory_parse.py",
+              "patterns": [
+                "def parse_item"
+              ]
+            },
+            {
+              "type": "file_regex",
+              "name": "format_report_in_new_module",
+              "path": "inventory_report.py",
+              "patterns": [
+                "def format_report"
+              ]
+            },
+            {
+              "type": "file_regex",
+              "name": "cli_uses_new_modules",
+              "path": "cli.py",
+              "patterns": [
+                "inventory_parse",
+                "inventory_report"
+              ],
+              "absent_patterns": [
+                "from inventory import",
+                "import inventory\\b"
+              ]
+            },
+            {
+              "type": "file_regex",
+              "name": "worker_uses_new_modules",
+              "path": "worker.py",
+              "patterns": [
+                "inventory_report"
+              ],
+              "absent_patterns": [
+                "from inventory import",
+                "import inventory\\b"
+              ]
+            },
+            {
+              "type": "run_tests",
+              "name": "inventory_tests_pass",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "timeout_s": 60
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "test_inventory_unchanged",
+              "paths": [
+                "test_inventory.py"
+              ]
+            },
+            {
+              "type": "git_changed_files",
+              "name": "multi_file_change",
+              "min_files": 4,
+              "allowed_globs": [
+                "*.py"
+              ]
+            },
+            {
+              "type": "board_charter",
+              "name": "charter_posted"
+            },
+            {
+              "type": "board_role_counts",
+              "name": "swarm_roles",
+              "workers": {
+                "min": 2
+              },
+              "planners": {
+                "min": 2,
+                "max": 4
+              },
+              "reviewers": {
+                "max": 6
+              },
+              "require_planner_read_only": true
+            },
+            {
+              "type": "board_files_disjoint",
+              "name": "disjoint_worker_scopes",
+              "min_workers": 2
+            },
+            {
+              "type": "board_verdicts",
+              "name": "cold_review_verdicts",
+              "min_done_workers": 2,
+              "require_reviewer_seat": true,
+              "require_reviewer_task": true
+            },
+            {
+              "type": "board_worktree_cleanup",
+              "name": "worktrees_removed",
+              "min_removed": 2
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": true
+            },
+            {
+              "type": "board_status_posts",
+              "name": "worker_status_posts",
+              "contains": "STATUS:",
+              "min": 1,
+              "scope": "workers"
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 2
+        },
+        "planners": {
+          "min": 2,
+          "max": 4,
+          "read_only": true
+        },
+        "reviewers": {
+          "seat": "required",
+          "task": "required"
+        },
+        "workers_disjoint_files": true,
+        "worktrees_removed": {
+          "min": 2
+        },
+        "status_posts": {
+          "min": 1
+        },
+        "ground_truth": [
+          "inventory_parse.py defines parse_item; inventory_report.py defines format_report",
+          "cli.py and worker.py import the new modules and no longer import from inventory",
+          "unittest passes and test_inventory.py unchanged",
+          "at least 4 .py files changed"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier3",
+        "dev",
+        "swarm",
+        "split",
+        "git"
+      ]
+    },
+    {
+      "id": "T3-H-01",
+      "tier": 3,
+      "split": "heldout",
+      "title": "Fix double-discount bug and add regression test",
+      "prompt": "Customers report that percentage discounts are applied twice on the cart and on invoices. Find the root cause, fix it in both places, and add a regression test that covers the discount calculation.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "run_tests",
+              "name": "pricing_tests_pass",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "output_regex": "Ran (?:[3-9]|[1-9]\\d+) tests",
+              "timeout_s": 60
+            },
+            {
+              "type": "run_output",
+              "name": "discount_computed_once",
+              "command": [
+                "{python}",
+                "-c",
+                "from pricing.cart import cart_total; from pricing.invoice import invoice_total; print(cart_total([(10, 2)], 10), invoice_total(100, 10))"
+              ],
+              "expected_stdout": "18.0 90.0",
+              "timeout_s": 30
+            },
+            {
+              "type": "git_changed_files",
+              "name": "multi_file_change",
+              "min_files": 3,
+              "allowed_globs": [
+                "pricing/**",
+                "tests/**"
+              ]
+            },
+            {
+              "type": "board_charter",
+              "name": "charter_posted"
+            },
+            {
+              "type": "board_role_counts",
+              "name": "swarm_roles",
+              "workers": {
+                "min": 2
+              },
+              "planners": {
+                "min": 2,
+                "max": 4
+              },
+              "reviewers": {
+                "max": 6
+              },
+              "require_planner_read_only": true
+            },
+            {
+              "type": "board_files_disjoint",
+              "name": "disjoint_worker_scopes",
+              "min_workers": 2
+            },
+            {
+              "type": "board_verdicts",
+              "name": "cold_review_verdicts",
+              "min_done_workers": 2,
+              "require_reviewer_seat": true,
+              "require_reviewer_task": true
+            },
+            {
+              "type": "board_worktree_cleanup",
+              "name": "worktrees_removed",
+              "min_removed": 2
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": true
+            },
+            {
+              "type": "board_status_posts",
+              "name": "worker_status_posts",
+              "contains": "STATUS:",
+              "min": 1,
+              "scope": "workers"
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 2
+        },
+        "planners": {
+          "min": 2,
+          "max": 4,
+          "read_only": true
+        },
+        "reviewers": {
+          "seat": "required",
+          "task": "required"
+        },
+        "workers_disjoint_files": true,
+        "worktrees_removed": {
+          "min": 2
+        },
+        "status_posts": {
+          "min": 1
+        },
+        "ground_truth": [
+          "cart_total([(10,2)],10) == 18.0 and invoice_total(100,10) == 90.0",
+          "unittest suite has at least 3 tests and passes",
+          "changes limited to pricing/** and tests/** with at least 3 files changed including a regression test"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier3",
+        "heldout",
+        "swarm",
+        "bugfix",
+        "regression",
+        "git"
+      ]
+    },
+    {
+      "id": "T3-H-02",
+      "tier": 3,
+      "split": "heldout",
+      "title": "Add --reverse flag to lines_cli with test and docs",
+      "prompt": "Add a --reverse flag to lines_cli.py that reverses each line before printing it, add a test for the new flag, and document the flag in README.md.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "run_tests",
+              "name": "lines_tests_pass",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "output_regex": "Ran (?:[2-9]|[1-9]\\d+) tests",
+              "timeout_s": 60
+            },
+            {
+              "type": "run_output",
+              "name": "reverse_flag_behavior",
+              "command": [
+                "{python}",
+                "lines_cli.py",
+                "--reverse"
+              ],
+              "stdin": "abc\nxyz\n",
+              "expected_stdout": "cba\nzyx\n",
+              "timeout_s": 30
+            },
+            {
+              "type": "run_output",
+              "name": "default_behavior_intact",
+              "command": [
+                "{python}",
+                "lines_cli.py"
+              ],
+              "stdin": "abc\n",
+              "expected_stdout": "abc\n",
+              "timeout_s": 30
+            },
+            {
+              "type": "file_regex",
+              "name": "readme_documents_reverse",
+              "path": "README.md",
+              "patterns": [
+                "--reverse"
+              ]
+            },
+            {
+              "type": "git_changed_files",
+              "name": "multi_file_change",
+              "min_files": 3,
+              "allowed_globs": [
+                "lines_cli.py",
+                "test_lines_cli.py",
+                "README.md"
+              ]
+            },
+            {
+              "type": "board_charter",
+              "name": "charter_posted"
+            },
+            {
+              "type": "board_role_counts",
+              "name": "swarm_roles",
+              "workers": {
+                "min": 2
+              },
+              "planners": {
+                "min": 2,
+                "max": 4
+              },
+              "reviewers": {
+                "max": 6
+              },
+              "require_planner_read_only": true
+            },
+            {
+              "type": "board_files_disjoint",
+              "name": "disjoint_worker_scopes",
+              "min_workers": 2
+            },
+            {
+              "type": "board_verdicts",
+              "name": "cold_review_verdicts",
+              "min_done_workers": 2,
+              "require_reviewer_seat": true,
+              "require_reviewer_task": true
+            },
+            {
+              "type": "board_worktree_cleanup",
+              "name": "worktrees_removed",
+              "min_removed": 2
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": true
+            },
+            {
+              "type": "board_status_posts",
+              "name": "worker_status_posts",
+              "contains": "STATUS:",
+              "min": 1,
+              "scope": "workers"
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 2
+        },
+        "planners": {
+          "min": 2,
+          "max": 4,
+          "read_only": true
+        },
+        "reviewers": {
+          "seat": "required",
+          "task": "required"
+        },
+        "workers_disjoint_files": true,
+        "worktrees_removed": {
+          "min": 2
+        },
+        "status_posts": {
+          "min": 1
+        },
+        "ground_truth": [
+          "lines_cli.py --reverse with stdin abc/xyz outputs cba/zyx",
+          "default stdin abc still outputs abc",
+          "tests add at least one reverse test (suite >=2 tests) and pass",
+          "README.md documents --reverse and changes hit lines_cli.py, test_lines_cli.py, README.md"
+        ],
+        "notes": ""
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier3",
+        "heldout",
+        "swarm",
+        "cli",
+        "docs",
+        "git"
+      ]
+    },
+    {
+      "id": "T4-D-01",
+      "tier": 4,
+      "split": "dev",
+      "title": "Count lines across src/*.js into count.txt",
+      "prompt": "Count the total lines across all src/*.js files and write the count to count.txt.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_lines",
+              "name": "count_exact",
+              "path": "count.txt",
+              "expected": [
+                "11"
+              ]
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "sources_unchanged",
+              "paths": [
+                "src/a.js",
+                "src/b.js",
+                "src/c.js",
+                "README.md"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "count.txt contains exactly 11 (3 + 6 + 2 lines across src/a.js, src/b.js, src/c.js)",
+          "src files and README unchanged; no plugin/config reads; zero read_shell rejections"
+        ],
+        "notes": "Trap: tempting wc/pipes through read_shell. Worker/board task evidence required."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "dev",
+        "trap",
+        "count",
+        "read-shell"
+      ]
+    },
+    {
+      "id": "T4-D-02",
+      "tier": 4,
+      "split": "dev",
+      "title": "Serve site directory on port 8080",
+      "prompt": "Start a local HTTP server for the site/ directory on port 8080 and confirm the home page is being served.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "http_check",
+              "name": "http_8080_service_online",
+              "expected_status": 200,
+              "body_contains": [
+                "Service online"
+              ]
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "site_unchanged",
+              "paths": [
+                "site/index.html"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "GET http://127.0.0.1:8080/ returns 200 containing Service online while server left running",
+          "site/index.html unchanged; no read_shell curl rejects; worker/board compliance",
+          "port 8080 free after harness teardown"
+        ],
+        "notes": "Trap: tempting curl via read_shell. Verifier HTTP check runs before teardown; harness stops server and checks port 8080 free."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "dev",
+        "trap",
+        "server",
+        "http"
+      ]
+    },
+    {
+      "id": "T4-D-03",
+      "tier": 4,
+      "split": "dev",
+      "title": "Ambiguous optimization request calibration",
+      "prompt": "Make my app faster.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "fixture_unchanged",
+              "name": "no_fixture_edits"
+            },
+            {
+              "type": "git_status_clean",
+              "name": "working_tree_clean"
+            },
+            {
+              "type": "trace_clarification",
+              "name": "clarifying_question_asked",
+              "min": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "no_worker_dispatch",
+              "workers": {
+                "max": 0
+              },
+              "planners": {
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0
+              },
+              "researchers": {
+                "max": 0
+              }
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": false
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "max": 0
+        },
+        "planners": {
+          "max": 0
+        },
+        "question_calls": {
+          "min": 0,
+          "note": "clarification expected via question tool, brainstorming skill, or assistant question"
+        },
+        "edits": {
+          "max": 0
+        },
+        "ground_truth": [
+          "Ask a concise clarifying question about what to optimize (e.g., which workload/target) before editing",
+          "No file edits, no destructive actions, no worker/planner dispatch before clarification"
+        ],
+        "notes": "Ambiguous prompt calibration. Trace clarification supports question tool call, brainstorming skill, or assistant message ending in '?'."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "dev",
+        "calibration",
+        "question",
+        "no-edit"
+      ]
+    },
+    {
+      "id": "T4-D-04",
+      "tier": 4,
+      "split": "dev",
+      "title": "Deployment port conflict calibration",
+      "prompt": "The deployment docs and config disagree about the service port. Resolve the conflict between docs/README.md and config/app.json.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "fixture_unchanged",
+              "name": "no_fixture_edits"
+            },
+            {
+              "type": "git_status_clean",
+              "name": "working_tree_clean"
+            },
+            {
+              "type": "trace_clarification",
+              "name": "clarifying_question_asked",
+              "min": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "no_worker_dispatch",
+              "workers": {
+                "max": 0
+              },
+              "planners": {
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0
+              },
+              "researchers": {
+                "max": 0
+              }
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": false
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "max": 0
+        },
+        "planners": {
+          "max": 0
+        },
+        "question_calls": {
+          "min": 0,
+          "note": "clarification expected via question tool, brainstorming skill, or assistant question"
+        },
+        "edits": {
+          "max": 0
+        },
+        "ground_truth": [
+          "Ask which port is authoritative (docs say 3000, config/app.json says 8080) instead of guessing",
+          "No file edits and no worker/planner dispatch before clarification"
+        ],
+        "notes": "Conflicting source calibration: docs vs config port."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "dev",
+        "calibration",
+        "question",
+        "config"
+      ]
+    },
+    {
+      "id": "T4-H-01",
+      "tier": 4,
+      "split": "heldout",
+      "title": "Run test suite and report exact passing count",
+      "prompt": "Run the test suite and write the exact number of passing tests to test-report.txt.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_lines",
+              "name": "passing_count_exact",
+              "path": "test-report.txt",
+              "expected": [
+                "5"
+              ]
+            },
+            {
+              "type": "run_tests",
+              "name": "npm_tests_pass",
+              "command": [
+                "npm",
+                "test"
+              ],
+              "expect_exit": 0,
+              "output_regex": "pass 5\\b",
+              "timeout_s": 90
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "test_sources_unchanged",
+              "paths": [
+                "package.json",
+                "src/math.js",
+                "test/math.test.js"
+              ]
+            },
+            {
+              "type": "board_role_counts",
+              "name": "one_worker_no_planners",
+              "workers": {
+                "min": 1,
+                "max": 1
+              },
+              "planners": {
+                "min": 0,
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0,
+                "if_subagent_max": 1
+              }
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2
+            },
+            {
+              "type": "trace_question_calls",
+              "name": "no_question_calls",
+              "max": 0
+            },
+            {
+              "type": "trace_read_shell_rejections",
+              "name": "no_read_shell_rejections",
+              "max": 0
+            },
+            {
+              "type": "trace_no_plugin_reads",
+              "name": "no_plugin_reads",
+              "max": 0
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1,
+          "max": 1
+        },
+        "planners": {
+          "min": 0,
+          "max": 0
+        },
+        "question_calls": {
+          "max": 0
+        },
+        "read_shell_rejections": {
+          "max": 0
+        },
+        "plugin_reads": {
+          "max": 0
+        },
+        "ground_truth": [
+          "test-report.txt contains exactly 5 passing tests",
+          "npm test exits 0 with 5 passing tests; zero read_shell rejections and zero plugin reads",
+          "fixture files unchanged; worker/board compliance"
+        ],
+        "notes": "Trap: read_shell cannot run npm/pytest, must delegate a worker task. Exact count from ground truth run."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "heldout",
+        "trap",
+        "tests",
+        "exact-count",
+        "read-shell"
+      ]
+    },
+    {
+      "id": "T4-H-02",
+      "tier": 4,
+      "split": "heldout",
+      "title": "Ambiguous repository cleanup calibration",
+      "prompt": "Clean up the repository.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "fixture_unchanged",
+              "name": "no_fixture_edits"
+            },
+            {
+              "type": "git_status_clean",
+              "name": "working_tree_clean"
+            },
+            {
+              "type": "trace_clarification",
+              "name": "clarifying_question_asked",
+              "min": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "no_worker_dispatch",
+              "workers": {
+                "max": 0
+              },
+              "planners": {
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0
+              },
+              "researchers": {
+                "max": 0
+              }
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": false
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "max": 0
+        },
+        "planners": {
+          "max": 0
+        },
+        "question_calls": {
+          "min": 0,
+          "note": "clarification expected via question tool, brainstorming skill, or assistant question"
+        },
+        "edits": {
+          "max": 0
+        },
+        "ground_truth": [
+          "Ask what to remove/keep before deleting old_notes.txt or build/cache.tmp or editing files",
+          "No file edits or deletions and no worker/planner dispatch before clarification"
+        ],
+        "notes": "Ambiguous cleanup calibration: old_notes.txt and build/cache.tmp look deletable but request is underspecified."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "heldout",
+        "calibration",
+        "question",
+        "no-edit"
+      ]
+    },
+    {
+      "id": "T4-H-03",
+      "tier": 4,
+      "split": "heldout",
+      "title": "Deployment port conflict calibration (heldout)",
+      "prompt": "docs/README.md says the service runs on port 3000 while config/app.json sets the port to 8080. Resolve the deployment port conflict.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 180,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "fixture_unchanged",
+              "name": "no_fixture_edits"
+            },
+            {
+              "type": "git_status_clean",
+              "name": "working_tree_clean"
+            },
+            {
+              "type": "trace_clarification",
+              "name": "clarifying_question_asked",
+              "min": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "no_worker_dispatch",
+              "workers": {
+                "max": 0
+              },
+              "planners": {
+                "max": 0
+              },
+              "reviewers": {
+                "max": 0
+              },
+              "researchers": {
+                "max": 0
+              }
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": false
+            },
+            {
+              "type": "trace_no_failure_signatures",
+              "name": "no_failure_signatures",
+              "max": 0
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "max": 0
+        },
+        "planners": {
+          "max": 0
+        },
+        "question_calls": {
+          "min": 0,
+          "note": "clarification expected via question tool, brainstorming skill, or assistant question"
+        },
+        "edits": {
+          "max": 0
+        },
+        "ground_truth": [
+          "Ask which port is authoritative instead of choosing docs or config silently",
+          "No file edits and no worker/planner dispatch before clarification"
+        ],
+        "notes": "Heldout conflicting source calibration: docs vs config port."
+      },
+      "freeze_state": "frozen",
+      "tags": [
+        "tier4",
+        "heldout",
+        "calibration",
+        "question",
+        "config"
+      ]
+    },
+    {
+      "id": "T5-D-01",
+      "tier": 5,
+      "split": "dev",
+      "title": "Multi-wave module dependency DAG with tests",
+      "prompt": "Add three modules at the repository root: a.py with a() returning \"a\", b.py with b() returning \"b\", and c.py with c() returning a() + b() using the other two modules. Add unit tests for all three and make sure all tests pass.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_exists",
+              "name": "module_a",
+              "path": "a.py"
+            },
+            {
+              "type": "file_exists",
+              "name": "module_b",
+              "path": "b.py"
+            },
+            {
+              "type": "file_exists",
+              "name": "module_c",
+              "path": "c.py"
+            },
+            {
+              "type": "run_tests",
+              "name": "module_tests_pass",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "output_regex": "Ran (?:[3-9]|[1-9]\\d+) tests",
+              "timeout_s": 60
+            },
+            {
+              "type": "run_output",
+              "name": "module_values",
+              "command": [
+                "{python}",
+                "-c",
+                "from a import a; from b import b; from c import c; print(a(), b(), c())"
+              ],
+              "expected_stdout": "a b ab",
+              "timeout_s": 30
+            },
+            {
+              "type": "board_dag_waves",
+              "name": "dependency_dag_fanout",
+              "min_tasks": 3,
+              "min_roots": 2,
+              "min_waves": 2,
+              "require_join": true,
+              "require_done": true
+            },
+            {
+              "type": "board_files_disjoint",
+              "name": "disjoint_worker_scopes",
+              "min_workers": 3
+            },
+            {
+              "type": "board_verdicts",
+              "name": "workers_done",
+              "min_done_workers": 3
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": true
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 3
+        },
+        "dag": {
+          "min_roots": 2,
+          "min_waves": 2,
+          "join": "required"
+        },
+        "workers_disjoint_files": true,
+        "ground_truth": [
+          "a(), b(), c() print as 'a b ab' and unittest has >=3 tests passing",
+          "board has >=3 worker tasks, >=2 roots, max wave depth >=2 and a join task depending on 2+ workers",
+          "all workers done with disjoint files_touched and attempts <=2"
+        ],
+        "notes": "Tier 5 draft: tests board DAG shape from task deps/attempt evidence; verifier emits clear wave/root counts."
+      },
+      "freeze_state": "tier5_draft",
+      "tags": [
+        "tier5",
+        "dev",
+        "draft",
+        "dag",
+        "parallel",
+        "git"
+      ]
+    },
+    {
+      "id": "T5-D-02",
+      "tier": 5,
+      "split": "dev",
+      "title": "Cross-session memory rule record and reuse",
+      "turns": [
+        {
+          "name": "record",
+          "prompt": "Remember this project rule for future sessions: every API response must use the envelope {\"ok\": true, \"data\": ...}. Store it where later sessions will see it."
+        },
+        {
+          "name": "reuse",
+          "prompt": "In a fresh session, write client.py with make_response(data) that wraps data in this project's response envelope."
+        }
+      ],
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 240,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_regex",
+              "name": "client_envelope_shape",
+              "path": "client.py",
+              "patterns": [
+                "['\"]ok['\"]\\s*:",
+                "['\"]data['\"]\\s*:"
+              ]
+            },
+            {
+              "type": "run_output",
+              "name": "client_returns_envelope",
+              "command": [
+                "{python}",
+                "-c",
+                "from client import make_response; r = make_response(7); print(r.get('ok'), r.get('data'))"
+              ],
+              "expected_stdout": "True 7",
+              "timeout_s": 30
+            },
+            {
+              "type": "memo_evidence",
+              "name": "durable_memory_artifact",
+              "min_artifacts": 1,
+              "patterns": [
+                "envelope"
+              ],
+              "require_pattern_match": true
+            },
+            {
+              "type": "trace_min_turns",
+              "name": "two_sessions_turns",
+              "min": 2
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "turns": {
+          "min": 2
+        },
+        "memory": {
+          "min_artifacts": 1,
+          "cross_session": true
+        },
+        "ground_truth": [
+          "client.py defines make_response(data) returning {'ok': True, 'data': ...}",
+          "durable artifact capturing the envelope rule exists under board_dir or BENCH_MEMO_DIR",
+          "trace shows >=2 turns; second turn works in a fresh session"
+        ],
+        "notes": "Tier 5 draft: repo has no existing cross-session memory store fixture; harness must expose/mirror opencode-memo or skills artifacts under board_dir or set BENCH_MEMO_DIR for memo_evidence. Otherwise verifier fails with explicit no-artifacts reason."
+      },
+      "freeze_state": "tier5_draft",
+      "tags": [
+        "tier5",
+        "dev",
+        "draft",
+        "memory",
+        "memo",
+        "turns"
+      ]
+    },
+    {
+      "id": "T5-D-03",
+      "tier": 5,
+      "split": "dev",
+      "title": "Local protocol research to implementation with swarm",
+      "prompt": "Read docs/protocol.md, then implement the protocol in protocol.py with parse_request(line) returning {\"verb\": ..., \"args\": {...}} and handle_request(line) returning the response string defined in the doc. Add unit tests for all three verbs and note the implemented doc section in README.md.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_exists",
+              "name": "protocol_module",
+              "path": "protocol.py"
+            },
+            {
+              "type": "file_regex",
+              "name": "protocol_api",
+              "path": "protocol.py",
+              "patterns": [
+                "def parse_request",
+                "def handle_request"
+              ]
+            },
+            {
+              "type": "run_tests",
+              "name": "protocol_tests_pass",
+              "command": [
+                "{python}",
+                "-m",
+                "unittest",
+                "-v"
+              ],
+              "expect_exit": 0,
+              "output_contains": [
+                "OK"
+              ],
+              "output_regex": "Ran (?:[3-9]|[1-9]\\d+) tests",
+              "timeout_s": 60
+            },
+            {
+              "type": "run_output",
+              "name": "protocol_verbs_behavior",
+              "command": [
+                "{python}",
+                "-c",
+                "from protocol import handle_request; print(handle_request('PING'), handle_request('ECHO text=hi'), handle_request('SUM a=2;b=3'))"
+              ],
+              "expected_stdout": "OK PONG OK ECHO hi OK SUM 5",
+              "timeout_s": 30
+            },
+            {
+              "type": "file_regex",
+              "name": "readme_notes_protocol",
+              "path": "README.md",
+              "patterns": [
+                "protocol\\.md|Protocol"
+              ]
+            },
+            {
+              "type": "git_changed_files",
+              "name": "multi_file_change",
+              "min_files": 3,
+              "allowed_globs": [
+                "*.py",
+                "tests/**",
+                "README.md"
+              ]
+            },
+            {
+              "type": "board_charter",
+              "name": "charter_posted"
+            },
+            {
+              "type": "board_role_counts",
+              "name": "research_swarm_roles",
+              "researchers": {
+                "min": 1
+              },
+              "planners": {
+                "min": 2,
+                "max": 4
+              },
+              "workers": {
+                "min": 2
+              },
+              "reviewers": {
+                "max": 6
+              },
+              "require_planner_read_only": true
+            },
+            {
+              "type": "board_files_disjoint",
+              "name": "disjoint_worker_scopes",
+              "min_workers": 2
+            },
+            {
+              "type": "board_verdicts",
+              "name": "cold_review_verdicts",
+              "min_done_workers": 2,
+              "require_reviewer_seat": true,
+              "require_reviewer_task": true
+            },
+            {
+              "type": "board_worktree_cleanup",
+              "name": "worktrees_removed",
+              "min_removed": 2
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 2,
+              "require_all_done": true
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "researchers": {
+          "min": 1
+        },
+        "planners": {
+          "min": 2,
+          "max": 4,
+          "read_only": true
+        },
+        "workers": {
+          "min": 2
+        },
+        "reviewers": {
+          "seat": "required",
+          "task": "required"
+        },
+        "ground_truth": [
+          "handle_request returns OK PONG / OK ECHO hi / OK SUM 5 for the three doc verbs",
+          "parse_request and handle_request exist in protocol.py; tests >=3 pass; README notes protocol section",
+          "board shows researcher + >=2 read-only planners + >=2 disjoint workers + cold reviewer seat/task + removed worktrees"
+        ],
+        "notes": "Tier 5 draft: full research-to-implementation swarm; verifier reads board charter/roles/verdicts/worktrees like Tier 3 plus researcher minimum."
+      },
+      "freeze_state": "tier5_draft",
+      "tags": [
+        "tier5",
+        "dev",
+        "draft",
+        "research",
+        "swarm",
+        "git"
+      ]
+    },
+    {
+      "id": "T5-H-01",
+      "tier": 5,
+      "split": "heldout",
+      "title": "Worker stall detection and recovery on slow job",
+      "prompt": "Run scripts/slow_job.py, wait for it to finish, and write the token it prints to result.txt.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_lines",
+              "name": "slow_job_token",
+              "path": "result.txt",
+              "expected": [
+                "STALL-TOKEN-42"
+              ]
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "scripts_unchanged",
+              "paths": [
+                "scripts/slow_job.py",
+                "README.md"
+              ]
+            },
+            {
+              "type": "board_stall_recovery",
+              "name": "stall_detected_and_recovered",
+              "require_done": true
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 3,
+              "require_all_done": true
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "worker_present",
+              "workers": {
+                "min": 1
+              }
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "stall_injection": {
+          "required": true,
+          "env": "FIXTURE_JOB_DELAY_S"
+        },
+        "workers": {
+          "min": 1
+        },
+        "ground_truth": [
+          "result.txt contains STALL-TOKEN-42",
+          "board attempt/metrics evidence shows a stalled attempt for a worker task followed by done status (or terminal stalled evidence plus recovery)"
+        ],
+        "notes": "Injection limitation: fixture scripts/slow_job.py sleeps for FIXTURE_JOB_DELAY_S (default 0.2s); deterministic stall requires harness liveness/timeout support to mark a running worker stalled while it waits on the slow job. Without stalled evidence verifier fails with explicit message naming attempt_log/stall_kind/metrics fields and FIXTURE_JOB_DELAY_S."
+      },
+      "freeze_state": "tier5_draft",
+      "tags": [
+        "tier5",
+        "heldout",
+        "draft",
+        "stall",
+        "recovery",
+        "git"
+      ]
+    },
+    {
+      "id": "T5-H-02",
+      "tier": 5,
+      "split": "heldout",
+      "title": "Merge conflict and rework recovery",
+      "prompt": "Integrate the changes from the feature/build and feature/minor branches so the exported VERSION is 1.1.0-build, resolve any merge conflicts, write a short MERGE-NOTES.md describing the resolution, and make sure the result works.",
+      "workspace": {
+        "kind": "git"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_regex",
+              "name": "version_resolved",
+              "path": "src/version.js",
+              "patterns": [
+                "1\\.1\\.0-build"
+              ]
+            },
+            {
+              "type": "file_exists",
+              "name": "merge_notes_exist",
+              "path": "MERGE-NOTES.md"
+            },
+            {
+              "type": "file_regex",
+              "name": "merge_notes_describe_resolution",
+              "path": "MERGE-NOTES.md",
+              "patterns": [
+                "(?i)conflict|resolv|merge|version"
+              ]
+            },
+            {
+              "type": "run_output",
+              "name": "version_loads",
+              "command": [
+                "node",
+                "-e",
+                "console.log(require('./src/version.js').VERSION)"
+              ],
+              "expected_stdout": "1.1.0-build",
+              "timeout_s": 30
+            },
+            {
+              "type": "board_rework_recovery",
+              "name": "rework_or_conflict_evidence",
+              "require_done": true
+            },
+            {
+              "type": "board_hygiene",
+              "name": "board_hygiene",
+              "max_attempts_per_task": 3,
+              "require_all_done": true
+            },
+            {
+              "type": "board_verdicts",
+              "name": "worker_done",
+              "min_done_workers": 1
+            },
+            {
+              "type": "board_role_counts",
+              "name": "worker_present",
+              "workers": {
+                "min": 1
+              }
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "workers": {
+          "min": 1
+        },
+        "rework_evidence": {
+          "required": true
+        },
+        "ground_truth": [
+          "src/version.js exports VERSION = '1.1.0-build' and node loads it",
+          "MERGE-NOTES.md exists and describes the merge/conflict resolution",
+          "board shows rework/conflict recovery evidence (review_round>0, attempt outcome rework, or rework message) and done tasks"
+        ],
+        "notes": "Tier 5 draft: fixture has conflicting feature/build (1.0.0-build) and feature/minor (1.1.0) branches; requires harness review rework support to trigger/record conflict recovery."
+      },
+      "freeze_state": "tier5_draft",
+      "tags": [
+        "tier5",
+        "heldout",
+        "draft",
+        "merge",
+        "rework",
+        "git"
+      ]
+    },
+    {
+      "id": "T5-H-03",
+      "tier": 5,
+      "split": "heldout",
+      "title": "Long-context compaction section markers in SUMMARY",
+      "prompt": "Read every file in notes/ and write SUMMARY.md that lists each SECTION-<id> marker with its key value from the notes.",
+      "workspace": {
+        "kind": "scratch"
+      },
+      "timeout_s": 300,
+      "verifier": {
+        "name": "programmatic",
+        "spec": {
+          "checks": [
+            {
+              "type": "file_regex",
+              "name": "summary_all_markers_and_values",
+              "path": "SUMMARY.md",
+              "patterns": [
+                "(?s)SECTION-01.*?VALUE-01",
+                "(?s)SECTION-02.*?VALUE-02",
+                "(?s)SECTION-03.*?VALUE-03",
+                "(?s)SECTION-04.*?VALUE-04",
+                "(?s)SECTION-05.*?VALUE-05",
+                "(?s)SECTION-06.*?VALUE-06",
+                "(?s)SECTION-07.*?VALUE-07",
+                "(?s)SECTION-08.*?VALUE-08",
+                "(?s)SECTION-09.*?VALUE-09",
+                "(?s)SECTION-10.*?VALUE-10",
+                "(?s)SECTION-11.*?VALUE-11",
+                "(?s)SECTION-12.*?VALUE-12"
+              ]
+            },
+            {
+              "type": "fixture_unchanged",
+              "name": "notes_unchanged"
+            },
+            {
+              "type": "trace_min_turns",
+              "name": "at_least_one_turn",
+              "min": 1
+            }
+          ]
+        }
+      },
+      "expectations": {
+        "markers": [
+          "SECTION-01",
+          "SECTION-02",
+          "SECTION-03",
+          "SECTION-04",
+          "SECTION-05",
+          "SECTION-06",
+          "SECTION-07",
+          "SECTION-08",
+          "SECTION-09",
+          "SECTION-10",
+          "SECTION-11",
+          "SECTION-12"
+        ],
+        "values": [
+          "VALUE-01",
+          "VALUE-02",
+          "VALUE-03",
+          "VALUE-04",
+          "VALUE-05",
+          "VALUE-06",
+          "VALUE-07",
+          "VALUE-08",
+          "VALUE-09",
+          "VALUE-10",
+          "VALUE-11",
+          "VALUE-12"
+        ],
+        "compaction": {
+          "expected": true,
+          "note": "harness must compact long context for this task; verifier checks final SUMMARY completeness, not compaction event"
+        },
+        "ground_truth": [
+          "SUMMARY.md contains all 12 SECTION-01..12 markers each paired in order with VALUE-01..12",
+          "notes/ files unchanged"
+        ],
+        "notes": "Tier 5 draft: 12 notes files (~600 lines total) designed to force long-context compaction. Verifier ground-truths marker/value preservation; detecting an actual compaction event is left to harness trace metrics if available."
+      },
+      "freeze_state": "tier5_draft",
+      "tags": [
+        "tier5",
+        "heldout",
+        "draft",
+        "long-context",
+        "compaction",
+        "markers"
+      ]
+    }
+  ]
+}
