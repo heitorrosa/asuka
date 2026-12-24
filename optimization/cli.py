@@ -407,8 +407,14 @@ def _capture_trace_path(sandbox, trace):
     return None
 
 
+def _trial_trace_path(out_dir, task_id, trial_index, run_tag):
+    safe_task = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(task_id))[:48]
+    safe_tag = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(run_tag or "run"))[:32]
+    return Path(out_dir) / "trial-traces" / ("%s-t%d-%s.json" % (safe_task, int(trial_index), safe_tag))
+
+
 def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEFAULT_MODEL,
-              timeout_s=None, registry_path=None):
+              timeout_s=None, registry_path=None, out_dir=None):
     """Execute one task trial: fixture, sandbox, turns, capture, verify, teardown."""
     runtime = _normalize_runtime(runtime)
     task_id = str(task.get("id"))
@@ -454,11 +460,9 @@ def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEF
         board_dir = getattr(sandbox, "board_dir", "")
         board_root = getattr(sandbox, "board_root", None) or board_dir
         last_run = runs[-1] if runs else None
-        capture_ok = False
         try:
             captured = runtime["capture_trial"](sandbox, last_run, task_id=task_id, trial_index=trial_index)
             trace = dict(captured) if isinstance(captured, dict) else {}
-            capture_ok = bool(trace)
         except Exception as exc:
             trace = {"capture_error": "%s: %s" % (type(exc).__name__, exc)}
         trace_path = _capture_trace_path(sandbox, trace)
@@ -499,9 +503,15 @@ def run_trial(task, trial_index, *, repo_root, runtime, run_tag="run", model=DEF
         if "harness_teardown_error" not in sigs:
             sigs.append("harness_teardown_error")
         trace["failure_signatures"] = sigs
-    if capture_ok and trace_path:
+    if out_dir is not None:
         try:
-            _write_json(trace_path, trace)
+            dest = _trial_trace_path(out_dir, task_id, trial_index, run_tag)
+            paths = trace.get("artifacts_paths")
+            if isinstance(paths, dict):
+                paths["trace"] = str(dest)
+            else:
+                trace["artifacts_paths"] = {"trace": str(dest)}
+            _write_json(dest, trace)
         except Exception as exc:
             trace.setdefault("trace_persist_errors", []).append(
                 "%s: %s" % (type(exc).__name__, exc)
@@ -548,8 +558,7 @@ def run_batch(repo_root, out_dir, *, command="trial", trials=5, tiers=None, spli
     if splits is None:
         splits = ["dev", "heldout"]
     selected = select_tasks(tasks, tiers=tiers, splits=splits, task_ids=task_ids)
-    if tasks is None or (Path(reg_path).resolve().parent / "freeze.json").is_file():
-        check_frozen_tier_integrity(selected, reg_path)
+    check_frozen_tier_integrity(selected, reg_path)
     run_tag = run_tag or uuid.uuid4().hex[:8]
     traces_path = out_dir / "traces.jsonl"
     if traces_path.exists():
@@ -566,6 +575,7 @@ def run_batch(repo_root, out_dir, *, command="trial", trials=5, tiers=None, spli
                 trace = run_trial(
                     task, trial_index, repo_root=repo_root, runtime=runtime,
                     run_tag=run_tag, model=model, registry_path=reg_path,
+                    out_dir=out_dir,
                 )
             except Exception as exc:
                 trace = _empty_error_trace(task, trial_index, exc)

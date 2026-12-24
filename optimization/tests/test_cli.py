@@ -1,6 +1,7 @@
 """Unit tests for optimization/cli.py control plane (offline fakes only)."""
 import io
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -66,6 +67,8 @@ class FakeRuntime:
         self.sandbox_n = 0
         self.run_n = 0
         self.verify_calls = []
+        self.verify_trace_existed = []
+        self.cleaned_roots = []
 
     def materialize_fixture(self, task_id, dest_dir):
         self.events.append(("fixture", task_id))
@@ -99,6 +102,8 @@ class FakeRuntime:
     def verify_task(self, task_id, **kwargs):
         self.events.append(("verify", task_id))
         self.verify_calls.append((task_id, dict(kwargs)))
+        trace_path = kwargs.get("trace_path")
+        self.verify_trace_existed.append(bool(trace_path and Path(trace_path).is_file()))
         return {"pass": True, "checks": [{"name": "smoke", "ok": True, "evidence": ""}], "metrics": {"n": 1}}
 
     def capture_trial(self, sandbox, last_run, *, task_id=None, trial_index=None):
@@ -125,6 +130,10 @@ class FakeRuntime:
 
     def cleanup_sandbox(self, sandbox):
         self.events.append(("cleanup",))
+        root = getattr(sandbox, "root", None)
+        if root:
+            self.cleaned_roots.append(str(root))
+            shutil.rmtree(root, ignore_errors=True)
 
 
 class TestParsersAndLoading(unittest.TestCase):
@@ -239,8 +248,17 @@ class TestBatchWithFakes(unittest.TestCase):
         first_verify = [kw for tid, kw in self.rt.verify_calls if tid == "T1-D-01"][0]
         trace_path = first_verify["trace_path"]
         self.assertTrue(trace_path)
-        self.assertTrue(Path(trace_path).is_file())
-        saved_trace = json.loads(Path(trace_path).read_text())
+        self.assertTrue(Path(trace_path).name == "trace.json")
+        self.assertTrue(self.rt.verify_trace_existed[0])
+        # cleanup removes the sandbox root and post-verify persistence does not recreate it
+        self.assertTrue(self.rt.cleaned_roots)
+        for cleaned in self.rt.cleaned_roots:
+            self.assertFalse(Path(cleaned).exists())
+        # durable post-verify trace lives under out_dir, not the cleaned sandbox
+        persisted = Path(task1["artifacts_paths"]["trace"])
+        self.assertTrue(persisted.is_file())
+        self.assertIn(self.out.resolve(), persisted.resolve().parents)
+        saved_trace = json.loads(persisted.read_text())
         self.assertTrue(saved_trace["pass"])
         self.assertEqual(saved_trace["verifier"], task1["verifier"])
         self.assertEqual(saved_trace["verifier"]["pass"], True)
@@ -284,6 +302,25 @@ class TestBatchWithFakes(unittest.TestCase):
         self.assertFalse(p2["pass"])
         self.assertIn("harness_teardown_error", p2["failure_signatures"])
         self.assertTrue(p2["teardown_errors"])
+
+    def test_run_trial_does_not_recreate_cleaned_sandbox(self):
+        single_out = self.root / "single-out"
+        rt = FakeRuntime(self.root)
+        trace = cli.run_trial(
+            self.tasks[0], 1, repo_root=self.repo, runtime=rt,
+            run_tag="clean", registry_path=self.reg_path, out_dir=single_out,
+        )
+        self.assertTrue(trace["pass"])
+        self.assertTrue(rt.verify_trace_existed[-1])
+        self.assertEqual(len(rt.cleaned_roots), 1)
+        self.assertFalse(Path(rt.cleaned_roots[0]).exists())
+        self.assertEqual(list(self.root.glob("sandbox-*")), [])
+        persisted = Path(trace["artifacts_paths"]["trace"])
+        self.assertTrue(persisted.is_file())
+        self.assertIn(single_out, persisted.parents)
+        saved = json.loads(persisted.read_text())
+        self.assertTrue(saved["pass"])
+        self.assertEqual(saved["verifier"], trace["verifier"])
 
     def test_batch_survives_task_exception(self):
         class Exploding(FakeRuntime):
@@ -450,8 +487,12 @@ class TestFreezeGuard(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["task_id"], "T5-D-01")
         self.assertTrue(rows[0]["pass"])
-        trace_path = rt.verify_calls[0][1]["trace_path"]
-        self.assertTrue(trace_path and Path(trace_path).is_file())
+        self.assertTrue(rt.verify_trace_existed[0])
+        self.assertTrue(rt.cleaned_roots)
+        self.assertFalse(Path(rt.cleaned_roots[0]).exists())
+        persisted = Path(rows[0]["artifacts_paths"]["trace"])
+        self.assertTrue(persisted.is_file())
+        self.assertIn(self.out.resolve(), persisted.resolve().parents)
 
     def test_clean_frozen_tier_runs(self):
         setup_synthetic_benchmark(self.repo, self.tasks, drift=False)
@@ -474,6 +515,28 @@ class TestFreezeGuard(unittest.TestCase):
             cli.check_frozen_tier_integrity([self.tasks[0]], bm / "registry.json")
         report = cli.check_frozen_tier_integrity([self.tasks[1]], bm / "registry.json")
         self.assertFalse(report["ok"])
+
+    def test_run_batch_missing_manifest_with_supplied_tasks(self):
+        bm = setup_synthetic_benchmark(self.repo, self.tasks, drift=False)
+        (bm / "freeze.json").unlink()
+        rt = FakeRuntime(self.root)
+        with self.assertRaises(cli.FreezeIntegrityError):
+            cli.run_batch(
+                self.repo, self.out, trials=1, tiers=[1], splits=["dev"],
+                runtime=rt, tasks=self.tasks, run_tag="mf",
+                registry_path=str(bm / "registry.json"),
+            )
+        self.assertEqual(rt.events, [])
+        # Draft Tier 5 remains runnable with the same supplied tasks.
+        summary = cli.run_batch(
+            self.repo, self.out, trials=1, tiers=[5], splits=["dev"],
+            runtime=rt, tasks=self.tasks, run_tag="mf5",
+            registry_path=str(bm / "registry.json"),
+        )
+        self.assertEqual(summary["trace_count"], 1)
+        rows = [json.loads(x) for x in (self.out / "traces.jsonl").read_text().splitlines()]
+        self.assertEqual(rows[0]["task_id"], "T5-D-01")
+        self.assertTrue(rows[0]["pass"])
 
 
 if __name__ == "__main__":
