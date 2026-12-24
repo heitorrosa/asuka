@@ -7,6 +7,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 OPT_DIR = Path(__file__).resolve().parents[1]
 if str(OPT_DIR) not in sys.path:
@@ -28,11 +29,43 @@ def mk_trace(task_id, split, passed, n=5, **kw):
     return rows
 
 
+def setup_synthetic_benchmark(repo, tasks, *, drift=False):
+    """Create a minimal frozen benchmark tree for offline CLI tests."""
+    bm = Path(repo) / "optimization" / "benchmark"
+    bm.mkdir(parents=True, exist_ok=True)
+    (bm / "fixtures.py").write_text("# synthetic fixtures\n", encoding="utf-8")
+    (bm / "verifiers.py").write_text("# synthetic verifiers\n", encoding="utf-8")
+    reg_tasks = []
+    for task in tasks:
+        row = dict(task)
+        row.setdefault(
+            "freeze_state",
+            "frozen" if int(row.get("tier", 0)) <= 4 else "tier5_draft",
+        )
+        reg_tasks.append(row)
+    registry = {"schema_version": 1, "suite_version": "v1", "tasks": reg_tasks}
+    (bm / "registry.json").write_text(json.dumps(registry), encoding="utf-8")
+    import benchmark.freeze as freeze_mod
+    freeze_mod.write_freeze(
+        [1, 2, 3, 4],
+        registry_path=bm / "registry.json",
+        fixtures_path=bm / "fixtures.py",
+        verifier_path=bm / "verifiers.py",
+        freeze_path=bm / "freeze.json",
+        frozen_at="2026-12-24T00:00:00Z",
+    )
+    if drift:
+        (bm / "fixtures.py").write_text("# drifted fixtures\n", encoding="utf-8")
+    return bm
+
+
 class FakeRuntime:
-    def __init__(self):
+    def __init__(self, root=None):
         self.events = []
+        self.root = Path(root) if root is not None else None
         self.sandbox_n = 0
         self.run_n = 0
+        self.verify_calls = []
 
     def materialize_fixture(self, task_id, dest_dir):
         self.events.append(("fixture", task_id))
@@ -42,7 +75,12 @@ class FakeRuntime:
     def provision_sandbox(self, repo, trial_id, fixture_dir=None):
         self.events.append(("provision", trial_id))
         self.sandbox_n += 1
+        sb_root = None
+        if self.root is not None:
+            sb_root = self.root / ("sandbox-%d" % self.sandbox_n)
+            sb_root.mkdir(parents=True, exist_ok=True)
         return SimpleNamespace(
+            root=str(sb_root) if sb_root is not None else None,
             workdir="/tmp/fake-workdir-%d" % self.sandbox_n,
             board_dir="/tmp/fake-board-%d" % self.sandbox_n,
             board_root="/tmp/fake-board-root",
@@ -60,18 +98,27 @@ class FakeRuntime:
 
     def verify_task(self, task_id, **kwargs):
         self.events.append(("verify", task_id))
+        self.verify_calls.append((task_id, dict(kwargs)))
         return {"pass": True, "checks": [{"name": "smoke", "ok": True, "evidence": ""}], "metrics": {"n": 1}}
 
     def capture_trial(self, sandbox, last_run, *, task_id=None, trial_index=None):
         self.events.append(("capture", task_id, trial_index))
-        return {
+        trace = {
             "tokens": {"input": 10, "output": 5, "reasoning": 1, "cached_read": 2, "cached_write": 0, "total": 16},
             "wall_ms": 50,
             "round_trips": 2,
             "static_overhead_tokens_estimate": 3,
             "tool_calls": {"read": {"calls": 1, "error": 0}},
+            "tool_events": [{"name": "question", "status": "completed", "ok": True, "rejected": False,
+                             "input": {"question": "?"}, "input_text": "{\"question\": \"?\"}", "text": ""}],
             "failure_signatures": [],
         }
+        root = getattr(sandbox, "root", None)
+        if root:
+            trace_path = Path(root) / "trace.json"
+            trace["artifacts_paths"] = {"trace": str(trace_path)}
+            trace_path.write_text(json.dumps(trace), encoding="utf-8")
+        return trace
 
     def teardown_run(self, run_result, sandbox=None):
         self.events.append(("teardown",))
@@ -139,8 +186,9 @@ class TestParsersAndLoading(unittest.TestCase):
     def test_missing_runtime_is_clean_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            with self.assertRaises(cli.RuntimeUnavailable) as ctx:
-                cli.import_runtime(repo)
+            with mock.patch.object(cli.importlib, "import_module", side_effect=ImportError("missing module")):
+                with self.assertRaises(cli.RuntimeUnavailable) as ctx:
+                    cli.import_runtime(repo)
             self.assertIn("harness/benchmark runtime unavailable", str(ctx.exception))
             err = io.StringIO()
             with redirect_stderr(err):
@@ -156,12 +204,14 @@ class TestBatchWithFakes(unittest.TestCase):
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self.out = self.root / "out"
-        self.rt = FakeRuntime()
         self.tasks = [
             {"id": "T1-D-01", "tier": 1, "split": "dev", "prompt": "first",
              "turns": [{"prompt": "p1"}, {"prompt": "p2"}, {"prompt": "p3", "new_session": True}]},
             {"id": "T2-H-01", "tier": 2, "split": "heldout", "prompt": "held"},
         ]
+        self.bench_dir = setup_synthetic_benchmark(self.repo, self.tasks)
+        self.reg_path = self.bench_dir / "registry.json"
+        self.rt = FakeRuntime(self.root)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -170,7 +220,7 @@ class TestBatchWithFakes(unittest.TestCase):
         summary = cli.run_batch(
             self.repo, self.out, command="trial", trials=2, tiers=[1, 2],
             runtime=self.rt, tasks=self.tasks, run_tag="tag", progress=None,
-            registry_path=str(self.repo / "registry.json"),
+            registry_path=str(self.reg_path),
         )
         self.assertEqual(summary["trace_count"], 4)  # 2 tasks * 2 trials
         rows = [json.loads(x) for x in (self.out / "traces.jsonl").read_text().splitlines()]
@@ -180,11 +230,20 @@ class TestBatchWithFakes(unittest.TestCase):
         task1 = rows[0]
         self.assertEqual([t["session_id_used"] for t in task1["turns"]], [None, "ses-1", None])
         self.assertEqual([t["new_session"] for t in task1["turns"]], [True, False, True])
-        # ordering: fixture -> provision -> runs -> verify -> capture -> teardown -> cleanup
+        # ordering: fixture -> provision -> runs -> capture -> verify -> teardown -> cleanup
         ev = self.rt.events
-        self.assertLess(ev.index(("verify", "T1-D-01")), ev.index(("capture", "T1-D-01", 1)))
-        self.assertLess(ev.index(("capture", "T1-D-01", 1)), ev.index(("teardown",)))
+        self.assertLess(ev.index(("capture", "T1-D-01", 1)), ev.index(("verify", "T1-D-01")))
+        self.assertLess(ev.index(("verify", "T1-D-01")), ev.index(("teardown",)))
         self.assertEqual(ev[-1], ("cleanup",))
+        # verify receives the real persisted trace path and the trace keeps the verifier result
+        first_verify = [kw for tid, kw in self.rt.verify_calls if tid == "T1-D-01"][0]
+        trace_path = first_verify["trace_path"]
+        self.assertTrue(trace_path)
+        self.assertTrue(Path(trace_path).is_file())
+        saved_trace = json.loads(Path(trace_path).read_text())
+        self.assertTrue(saved_trace["pass"])
+        self.assertEqual(saved_trace["verifier"], task1["verifier"])
+        self.assertEqual(saved_trace["verifier"]["pass"], True)
         # first trial has 3 teardown calls, one per run
         self.assertEqual(sum(1 for e in ev if e[0] == "teardown"), 8)
         self.assertEqual(sum(1 for e in ev if e[0] == "cleanup"), 4)
@@ -199,7 +258,7 @@ class TestBatchWithFakes(unittest.TestCase):
         summary = cli.run_batch(
             self.repo, self.out, command="baseline", trials=1, tiers=[1], splits=["dev"],
             runtime=self.rt, tasks=self.tasks, run_tag="b",
-            registry_path=str(self.repo / "registry.json"),
+            registry_path=str(self.reg_path),
         )
         self.assertTrue((self.out / "report.json").exists())
         self.assertEqual(summary["by_split"]["dev"]["n"], 1)
@@ -208,9 +267,9 @@ class TestBatchWithFakes(unittest.TestCase):
         class BadVerify(FakeRuntime):
             def verify_task(self, task_id, **kwargs):
                 raise RuntimeError("verify boom")
-        rt = BadVerify()
+        rt = BadVerify(self.root)
         p = cli.run_trial(self.tasks[0], 1, repo_root=self.repo, runtime=rt, run_tag="x",
-                          registry_path=self.repo / "registry.json")
+                          registry_path=self.reg_path)
         self.assertFalse(p["pass"])
         self.assertIn("error", p["verifier"])
         self.assertEqual(rt.events[-1], ("cleanup",))
@@ -219,9 +278,9 @@ class TestBatchWithFakes(unittest.TestCase):
             def teardown_run(self, run_result, sandbox=None):
                 self.events.append(("teardown_error",))
                 raise RuntimeError("td boom")
-        rt2 = BadTeardown()
+        rt2 = BadTeardown(self.root)
         p2 = cli.run_trial(self.tasks[1], 1, repo_root=self.repo, runtime=rt2, run_tag="x",
-                           registry_path=self.repo / "registry.json")
+                           registry_path=self.reg_path)
         self.assertFalse(p2["pass"])
         self.assertIn("harness_teardown_error", p2["failure_signatures"])
         self.assertTrue(p2["teardown_errors"])
@@ -232,10 +291,10 @@ class TestBatchWithFakes(unittest.TestCase):
                 if task_id == "T2-H-01":
                     raise RuntimeError("fixture boom")
                 return super().materialize_fixture(task_id, dest_dir)
-        rt = Exploding()
+        rt = Exploding(self.root)
         summary = cli.run_batch(
             self.repo, self.out, trials=1, tiers=[1, 2], runtime=rt, tasks=self.tasks,
-            run_tag="e", registry_path=str(self.repo / "registry.json"),
+            run_tag="e", registry_path=str(self.reg_path),
         )
         self.assertEqual(summary["trace_count"], 2)
         rows = [json.loads(x) for x in (self.out / "traces.jsonl").read_text().splitlines()]
@@ -338,6 +397,83 @@ class TestCliCommands(unittest.TestCase):
         self.assertEqual(kwargs["metadata"]["iteration"], 3)
         self.assertEqual(kwargs["metadata"]["mission_ids"], ["CTRL-08"])
         self.assertEqual(len(kwargs["base_traces"]), 10)
+
+
+class TestFreezeGuard(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        self.out = self.root / "out"
+        self.tasks = [
+            {"id": "T1-D-01", "tier": 1, "split": "dev", "prompt": "first"},
+            {"id": "T5-D-01", "tier": 5, "split": "dev", "prompt": "draft"},
+        ]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cli(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = cli.main(argv)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_drifted_frozen_tier_blocks_run(self):
+        bm = setup_synthetic_benchmark(self.repo, self.tasks, drift=True)
+        rt = FakeRuntime(self.root)
+        with mock.patch.object(cli, "import_runtime", return_value=rt):
+            code, out, err = self.run_cli([
+                "trial", "--repo", str(self.repo), "--out", str(self.out),
+                "--trials", "1", "--tiers", "1", "--splits", "dev",
+            ])
+        self.assertEqual(code, 2)
+        self.assertIn("frozen benchmark tier integrity", err)
+        self.assertIn("fixtures_sha256", err)
+        self.assertEqual(rt.events, [])
+        self.assertFalse((self.out / "traces.jsonl").exists())
+        # Direct guard also raises with the drift details.
+        with self.assertRaises(cli.FreezeIntegrityError):
+            cli.check_frozen_tier_integrity([self.tasks[0]], bm / "registry.json")
+
+    def test_tier5_draft_runs_despite_frozen_drift(self):
+        setup_synthetic_benchmark(self.repo, self.tasks, drift=True)
+        rt = FakeRuntime(self.root)
+        with mock.patch.object(cli, "import_runtime", return_value=rt):
+            code, out, err = self.run_cli([
+                "trial", "--repo", str(self.repo), "--out", str(self.out),
+                "--trials", "1", "--tiers", "5", "--splits", "dev",
+            ])
+        self.assertEqual(code, 0, err)
+        rows = [json.loads(x) for x in (self.out / "traces.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["task_id"], "T5-D-01")
+        self.assertTrue(rows[0]["pass"])
+        trace_path = rt.verify_calls[0][1]["trace_path"]
+        self.assertTrue(trace_path and Path(trace_path).is_file())
+
+    def test_clean_frozen_tier_runs(self):
+        setup_synthetic_benchmark(self.repo, self.tasks, drift=False)
+        rt = FakeRuntime(self.root)
+        with mock.patch.object(cli, "import_runtime", return_value=rt):
+            code, out, err = self.run_cli([
+                "baseline", "--repo", str(self.repo), "--out", str(self.out),
+                "--trials", "1", "--tiers", "1", "--splits", "dev",
+            ])
+        self.assertEqual(code, 0, err)
+        rows = [json.loads(x) for x in (self.out / "traces.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["task_id"], "T1-D-01")
+        self.assertTrue(rows[0]["pass"])
+
+    def test_missing_freeze_manifest_blocks_frozen_allows_draft(self):
+        bm = setup_synthetic_benchmark(self.repo, self.tasks, drift=False)
+        (bm / "freeze.json").unlink()
+        with self.assertRaises(cli.FreezeIntegrityError):
+            cli.check_frozen_tier_integrity([self.tasks[0]], bm / "registry.json")
+        report = cli.check_frozen_tier_integrity([self.tasks[1]], bm / "registry.json")
+        self.assertFalse(report["ok"])
 
 
 if __name__ == "__main__":

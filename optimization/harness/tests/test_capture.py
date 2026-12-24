@@ -247,6 +247,13 @@ class CaptureTests(unittest.TestCase):
             self.assertFalse(trace["token_mismatch"])
             self.assertEqual(trace["message_tokens"]["total"], 2012)
             self.assertEqual(trace["tool_source"], "session_part")
+            self.assertIsInstance(trace["tool_events"], list)
+            self.assertEqual(len(trace["tool_events"]), len(PART_DATA))
+            self.assertEqual(
+                [e["name"] for e in trace["tool_events"]],
+                [p["name"] for p in PART_DATA],
+            )
+            json.dumps(trace["tool_events"])
             self.assertEqual(trace["tool_calls"], {
                 "read_shell": {"ok": 0, "error": 3, "rejected": 3, "retries": 2},
                 "read": {"ok": 2, "error": 0, "rejected": 0, "retries": 0},
@@ -289,6 +296,24 @@ class CaptureTests(unittest.TestCase):
                 self.assertTrue(Path(path).exists(), key)
             saved = json.loads((root / "trace.json").read_text(encoding="utf-8"))
             self.assertEqual(saved, trace)
+
+    def test_tool_events_feed_benchmark_verifiers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, sb, run = self._canonical_fixture(tmp)
+            trace = cap.capture_trial(sb, run)
+            bench_dir = Path(__file__).resolve().parents[2] / "benchmark"
+            if str(bench_dir) not in sys.path:
+                sys.path.insert(0, str(bench_dir))
+            import verifiers
+            calls = verifiers._collect_tool_calls(trace)
+            self.assertEqual([c["tool"] for c in calls], [p["name"] for p in PART_DATA])
+            count, names = verifiers._trace_question_calls(trace, calls)
+            self.assertEqual((count, names), (1, ["question"]))
+            errors = [c["tool"] for c in calls if verifiers._call_is_error(c)]
+            self.assertEqual(errors, ["read_shell", "read_shell", "read_shell", "edit", "shell"])
+            saved = json.loads((root / "trace.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved, trace)
+            self.assertEqual(saved["tool_events"], trace["tool_events"])
 
     def test_canonical_capture_flags_token_mismatch_and_uses_session_columns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
