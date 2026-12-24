@@ -1,0 +1,14 @@
+{
+  "fixtures_sha256": "6993c96fc77ef445c4c12ed68ff8a96700dd3878f89e1551acacc288f278adf5",
+  "frozen_at": "2026-12-24T01:47:41Z",
+  "frozen_tiers": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "prompt_sha256": "2c3ca5ae3773c4e8c5cc26c80f61e331a3e7760422805a0622e2b4964d5d5a8e",
+  "suite_version": "v1",
+  "task_sha256": "ae88be7231f959fe9dc3a65844171a7bfb7021373fecc362b2f78325eb27eb08",
+  "verifier_sha256": "4c44d7d818afc4351a4da419afe8888d22fbf6c7dbf7291943bbda25ab057bf8"
+}
