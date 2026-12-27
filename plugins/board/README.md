@@ -21,6 +21,11 @@ second scheduler tick inside the plugin process.
   status gate forces periodic `STATUS` posts while a worker mutates files. A
   reviewer seat is always independent: a task's own worker session is refused
   it, and the seat may only read and `board_verdict`.
+- **Goal**: main-only `board_goal_set` / `board_goal_amend` store a versioned
+  Goal Headline plus verbatim `source_prompt`, `expanded` and `expansion`
+  (`architecture`, `non_goals`, `open_gaps`). A deterministic goal-nudge
+  classifier appends a non-blocking `[board] GOAL SUGGESTED` footer to
+  deployable board results when no expanded goal is attached.
 
 The plugin ships as an OpenCode plugin (`Plugin.define({ id: "board", setup })`)
 whose default export lives at `src/index.js`.
@@ -32,7 +37,7 @@ The plugin source is split by concern:
 ```
 src/index.js        plugin entry: wiring, lifecycle, disposer, wake
 src/hooks.js        hook registration (kept whole; parity asserts hook order)
-src/gates/          review-gate.js, review-policy.js, status-gate.js
+src/gates/          review-gate.js, review-policy.js, status-gate.js, goal-nudge.js
 src/host/           binding.js (root, canonicalBasis, permissions, attach)
 src/admission/      index.js (dispatch admission), brief.js, result.js
 src/liveness/       index.js (createLiveness), events.js, flags.js, tick.js, escalation.js
@@ -147,6 +152,24 @@ Typical swarm flow, driven by the router session:
 
 See [Tools](docs/TOOLS.md) for every tool and [Gates](docs/GATES.md) for the
 guard rails that shape the flow.
+
+## Goal expansion and nudge
+
+Only the root (`main`) session may call `board_goal_set` / `board_goal_amend`.
+`board_goal_set` takes `headline`, optional capped `constraints` (12 items, 200
+chars each), verbatim `source_prompt` (4000-char prefix), `expansion`
+(`{architecture, non_goals, open_gaps}`, 12 items and 200 chars per field),
+`expanded` (`true` requires a non-empty `source_prompt`) and `expected_version`.
+`board_goal_amend` appends one constraint and preserves the expansion fields;
+both bump `goal.version`.
+
+`renderGoalBlock` renders only the exact headline and up to 12 exact
+constraints, cached per `(root, goal.version)` so `event.system` stays
+byte-stable. `goalNudgeText({ goal, tool, input, status })` in
+`src/gates/goal-nudge.js` appends `[board] GOAL SUGGESTED` as an advisory
+`execute.after` footer for deployable actions (`board_task_create` with worker
+agent, or `board_merge`) when no expanded goal is attached; it never refuses a
+tool.
 
 ## Configuration
 

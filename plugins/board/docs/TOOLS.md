@@ -1,6 +1,6 @@
 # Tools
 
-The plugin registers 15 tools, in the order below, through
+The plugin registers 17 tools, in the order below, through
 `ctx.tool.transform` → `registerTools` (`src/tools/index.js`). `src/tools.js` is
 only a barrel. Every tool is a normal OpenCode tool: it returns a value the
 model sees, or returns an error object with `{ error: ... }`; it never throws for
@@ -18,10 +18,17 @@ Common behavior:
 - **Authorization.** `board_reset`, `board_task_resume`, `board_task_cancel`,
   and `board_merge` require an authorized caller (`isCallerAuthorized`: the
   root session, a bound participant, or a session of a task under the root).
+  `board_goal_set` and `board_goal_amend` are main-only
+  (`senderOf(root, sessionID) === "main"`, `conductor` in `src/roles.js`).
   `board_verdict` is narrower: the root/main session, a reviewer seated on the
   task, or main as a fallback when review is `requested` and no reviewer is
   seated; a task's own worker is refused. Other tools are available to any
   bound participant.
+- **Advisory goal footer.** `goalNudgeText({ goal, tool, input, status })` in
+  `src/gates/goal-nudge.js` appends `[board] GOAL SUGGESTED` to `execute.after`
+  footers after deployable board actions (`board_task_create` with `agent`
+  defaulting to `"worker"`, or `board_merge`) unless `goal.expanded === true`
+  and `goal.version > 0`. It never blocks or refuses a tool.
 - **Header.** Worker posts must begin with the session's `[task;wt]` header.
 - **Board text is untrusted.** `HOLD` and `VETO` are advisory; no tool is
   resumed or approved by a message.
@@ -113,6 +120,42 @@ Reset the board to empty, keeping the root.
   `rootCache`.
 - **Who:** main/root only (`isCallerAuthorized`).
 - **Failure:** stale `revision` → `Conflict`.
+
+---
+
+## board_goal_set
+
+Set the board Goal Headline and goal expansion fields.
+
+| Field | Required | Type | Notes |
+| --- | --- | --- | --- |
+| `headline` | yes | string | Goal headline, trimmed and non-empty. |
+| `constraints` | no | string[] | Up to 12 items, trimmed to ≤200 chars each, exact duplicates removed. |
+| `source_prompt` | no | string | Raw user prompt preserved verbatim, prefix capped at 4000 chars (`GOAL_MAX_SOURCE_PROMPT_CHARS`). |
+| `expanded` | no | boolean | Default `false`; `true` requires a non-empty `source_prompt`. |
+| `expansion` | no | object | `{architecture, non_goals, open_gaps}`; each field is normalized like `constraints` (`GOAL_MAX_EXPANSION_ITEMS = 12`, `GOAL_MAX_EXPANSION_CHARS = 200`). |
+| `expected_version` | no | number | Must equal current `goal.version`, else stale-version error. |
+
+- **Returns:** `{ ok: true, goal }` with `board.goal = {version, headline, constraints, updated_at, source_prompt, expanded, expansion}`.
+- **Side effects:** replaces headline, constraints and expansion fields, increments `goal.version` monotonically. The frozen Goal Headline renders only the exact headline and ≤12 exact constraints, byte-stable per `goal.version`.
+- **Who:** main/root only (`senderOf(root, sessionID) === "main"`).
+- **Failure:** non-main caller, empty `headline`, `expanded: true` without `source_prompt`, stale `expected_version`.
+
+---
+
+## board_goal_amend
+
+Append one capped constraint to the board goal.
+
+| Field | Required | Type | Notes |
+| --- | --- | --- | --- |
+| `constraint` | yes | string | One constraint, trimmed to ≤200 chars, non-empty. |
+| `expected_version` | no | number | Must equal current `goal.version`, else stale-version error. |
+
+- **Returns:** `{ ok: true, goal }`.
+- **Side effects:** appends the constraint unless already present, caps at 12, increments `goal.version`; preserves `source_prompt`, `expanded` and `expansion` unchanged.
+- **Who:** main/root only (`senderOf(root, sessionID) === "main"`).
+- **Failure:** non-main caller, empty `constraint`, stale `expected_version`.
 
 ---
 
@@ -337,6 +380,8 @@ No fields.
 | `board_post` | board, task metrics | no |
 | `board_read` | — | no |
 | `board_reset` | board | **yes** |
+| `board_goal_set` | `board.goal` | **yes** |
+| `board_goal_amend` | `board.goal` | **yes** |
 | `board_task_create` | tasks, worktree, brief | no |
 | `board_task_claim` | tasks, worktree | no |
 | `board_task_attach` | tasks, bind, permissions | no |
