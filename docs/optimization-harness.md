@@ -94,7 +94,7 @@ A candidate is gated against the current best baseline on both the development a
 
 The optimizer must preserve the harness invariants recorded in `optimization/MISSION.md` (INV-01 through INV-12) and the contracts in the docs:
 
-- `asuka` remains the sole primary router and `default_agent`, strictly read-only by permission. Never grant write, edit, patch or shell; it keeps reads, `read_shell`, `subagent` and board coordination ([agents.md](agents.md), [configuration.md](configuration.md)).
+- `asuka` remains the sole primary router and `default_agent`, with no write, edit, patch or shell permission. Never grant those; it keeps reads, `read_shell`, `subagent` and board coordination, and the global `webfetch`/`websearch` allow in `opencode.json:35-46` applies to the router. The optimization harness itself is advisory/research tooling and grants no permissions ([agents.md](agents.md), [configuration.md](configuration.md)).
 - Never weaken `plugins/read-shell`: universal in-process verbs, `shell:false`, one command per call, 30s timeout, 32 KiB output cap, no pipes, chains, redirects or mutating verbs ([architecture.md](architecture.md), [development.md](development.md)).
 - Specialist roles and permission matrices stay intact: planner read-only, worker scoped to one isolated worktree, reviewer cold read-only seat with no self-review, researcher web specialist, general fallback. Built-in `build`, `plan` and `explore` remain disabled ([agents.md](agents.md), [configuration.md](configuration.md)).
 - All delegation uses a board task first, the verbatim `[<task-id>;<worktree-id>]` header on the first prompt line, and `board_task_attach(header)` as the first call. Never use `opencode run` or a headerless dispatch ([agents.md](agents.md), [swarm.md](swarm.md), [board.md](board.md)).
@@ -104,7 +104,7 @@ The optimizer must preserve the harness invariants recorded in `optimization/MIS
 - No benchmark-specific hints or overfitted heuristics in prompts (MISSION INV-08).
 - Architecture and security boundaries in `docs/` and `references/` are immutable; docs update in lockstep with every behavior change so `scripts/check-doc-changes.py` stays green, and telemetry is never reward-hacked (MISSION INV-09, INV-10).
 
-The design principles the campaign targets are summarized in MISSION REF-01 through REF-04: lean always-on agency with an event loop and quiet outbox (`references/anthropic/01-always-on-agents.md`), bounded no-wait discipline (`references/dsh-superagent/01-architecture.md`), guarded orchestration, leases and self-healing (`references/orca-arch/03-board-improvements.md`), and memory/context improvements (`references/orca-arch/04-memory-improvements.md`).
+The design principles the campaign targets are summarized in MISSION REF-01 through REF-04: lean always-on agency with an event loop and quiet outbox (`references/anthropic/01-always-on-agents.md`), bounded no-wait discipline (`references/dsh-superagent/01-architecture.md`), guarded orchestration, leases and self-healing (`references/orca-arch/03-board-improvements.md`), and memory/context improvements (`references/orca-arch/04-memory-improvements.md`). Further context for control, coordination and governance comes from `references/metr/01-anthropic-control-assessment.md`, `references/anthropic/02-patterns-and-problems-in-emerging-multiagent-systems.md`, `references/anthropic/03-multi-agent-political-economy.md` and `references/anthropic/04-political-economy-of-multi-agent-governance.md`; see [README.md](README.md) for the full table.
 
 ## Automation cadence
 
