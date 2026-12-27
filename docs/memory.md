@@ -1,14 +1,14 @@
 # Memory
 
-Durable knowledge lives in the memo server, not in prompt files and not in the transcript. One MCP server owns one SQLite database; it is the single writer, and every read and write goes through its tools (`agents/asuka.md:68-70`). The `opencode-memo` plugin is thin glue over that server and never opens the database itself (`plugins/opencode-memo/README.md:1-4`).
+Durable knowledge lives in the memo server, not in prompt files and not in the transcript. One memo container owns the SQLite database; it is the single writer, and every read and write goes over the MCP endpoint (`agents/asuka.md:68-70`). The local `opencode-memo` plugin is thin glue over that endpoint and never opens `memo.db` itself (`plugins/opencode-memo/README.md:1-4`).
 
-The memo MCP endpoint is declared in `opencode.json` under `mcp.servers.memo` (remote, `http://localhost:5000/mcp`, bearer auth). The plugin's own config is `MEMO_ENDPOINT` (default `http://localhost:8000/mcp`) and `MEMO_TOKEN`.
+Memo is not declared in `opencode.json` under `mcp.servers` (`opencode.json:50-65` lists only three remote servers). The plugin's own config sets `MEMO_ENDPOINT` (default `http://localhost:8000/mcp`) and `MEMO_TOKEN` (`plugins/opencode-memo/index.js:32-35`, `plugins/opencode-memo/README.md:6-14`).
 
 ## Memory layers
 
 The router's prompt defines three layers (`agents/asuka.md:79-140`):
 
-1. **Procedural memory (skills).** A skill is a how-to; a memory is a fact. Skills live at `~/.config/opencode/skills/<name>/SKILL.md`, are discovered natively at session start, listed by name and description in the `<available_skills>` block, loaded in full with the native `skill` tool, and mirrored to memo with `skill_put` so they survive a new machine.
+1. **Procedural memory (skills).** A skill is a how-to; a memory is a fact. Skills live at `~/.config/opencode/skills/<name>/SKILL.md`, are discovered natively at session start, listed by name and description in the `<available_skills>` block, loaded in full with the native `skill` tool, and indexed to memo by the plugin's `skill_create` tool transform, which writes the file locally and then pushes it with `skill_put` (`plugins/opencode-memo/hooks.js:296-348`).
 2. **Semantic memory (memories).** A memory is a fact with a key and a type: `preference`, `analysis`, `feedback` or `context`. Each is embedded (all-MiniLM-L6-v2, 384 dims), so `memory_search` is semantic, not lexical. The database is the capacity: no char budget, no pruning threshold, no consolidation pass.
 3. **The user, as memory.** Identity, preferences and expectations are memories of type `preference` and `context`, not a separate profile file.
 
@@ -28,7 +28,7 @@ Rules: search first, save only what is durable, one writer (never edit the datab
 
 ## What the plugin does
 
-`plugins/opencode-memo` registers five things (`plugins/opencode-memo/index.js:6-24`):
+`plugins/opencode-memo` registers five things (`plugins/opencode-memo/index.js:72-124`):
 
 - **Tool transform**: registers the harness-side `skill_create` tool, which writes `SKILL.md` locally and then pushes it to memo.
 - **Context hook**: injects a frozen orientation block, byte-stable per session and re-pushed on every render so it survives compaction, plus any queued reminders.

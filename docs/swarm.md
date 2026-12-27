@@ -20,13 +20,13 @@ For anything touching 2+ files, an unfamiliar codebase, an ambiguous request or 
 
 - Create 2-4 tasks with `agent: "planner"`, sliced by question (domain model, interfaces, tests and failure modes, constraints and prior art), with no dependencies between them.
 - Each brief names the questions, the files or areas to inspect, the required output format, and forbids edits.
-- Each planner posts RESULT with Facts (`path:line`), Interfaces, Constraints, Risks, Unknowns, Novelty and a Proposed split.
+- Each planner posts RESULT with Facts (`path:line`), Interfaces, Constraints, Risks, Unknowns and a Proposed split.
 - The router synthesizes. Conflicts are settled by reading the cited file, not by voting.
 - If intent is unsettled it loads the brainstorming skill; once a design is clear it loads writing-plans and writes the plan with exact files, interfaces and acceptance checks.
 
 ## 3. Task creation
 
-`board_task_create` returns `{task_id, worktree_id, header, brief}`. Each task carries (`agents/asuka.md:245-266`):
+`board_task_create` returns `{task_id, worktree_id, header, brief}`. Each task carries ("Task creation" in `agents/asuka.md`):
 
 - `title`, one line.
 - `deps`, task ids, empty only when the lane is genuinely independent.
@@ -35,11 +35,11 @@ For anything touching 2+ files, an unfamiliar codebase, an ambiguous request or 
 - `brief` / `brief_text`, and `max_attempts` (default 2).
 - `workspace` when isolation is not `git` (for example `direct` on a dirty config repo), and `shell: true` when the lane must run tests.
 
-Policy gates: every brief carries novelty (exact target, primary source page, arXiv listing, fetch date) and persistence (one of the three end states).
+Briefs state the task's acceptance checks and stop rules; the board admission hook enforces dependencies, slot limits and worktree isolation rather than proof-gate policy.
 
 ## 4. Brief format
 
-A brief is a Markdown file with: objective, owned files, interfaces to preserve, acceptance checks as exact commands, envelope format, and stop rules. The router writes it in the canonical checkout, and the admission hook copies it into the worktree. Templates live under the board plugin's `references/` directory.
+A brief is a Markdown file with: objective, owned files, interfaces to preserve, acceptance checks as exact commands, envelope format, and stop rules. The router writes it in the canonical checkout, and the admission hook copies it into the worktree. No brief templates ship in this repo: the policy-gate template directory named in `agents/asuka.md` under `~/.config/opencode/plugins/board/` does not exist here.
 
 ## 5. Headers
 
@@ -62,7 +62,7 @@ subagent(
 )
 ```
 
-The `execute.before` hook on `subagent` parses the header, validates the caller, checks that dependencies are `done` and the task is `ready`, reserves a slot under the task lock, prepares the worktree, copies the brief, and rewrites the prompt to header + BOARD BLOCK + original body (`agents/asuka.md:282`). A refused admission returns a short reason and does not run; the fix is to create the missing task, wait for a dependency or a free slot, never to retry the same call unchanged.
+The `execute.before` hook on `subagent` parses the header, validates the caller, checks that dependencies are `done` and the task is `ready`, reserves a slot under the task lock, prepares the worktree, copies the brief, and rewrites the prompt to header + BOARD BLOCK + original body ("Dispatch and admission" in `agents/asuka.md`). A refused admission returns a short reason and does not run; the fix is to create the missing task, wait for a dependency or a free slot, never to retry the same call unchanged.
 
 With `admission_mode: auto` the hook creates the worktree. With `manual`, the router calls `board_task_claim(task_id)` first and puts the returned path in the brief. Never dispatch by another route: no `opencode run`, no manual session create, no headerless prompt.
 
@@ -100,15 +100,15 @@ The reviewer is a separate seat, never the worker: `board_task_attach` with `rol
 
 `max_workers` (default 5, `plugins/board/src/config.js:11`) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot (`plugins/board/src/tasks/rules.js:88`). Admission reserves the slot under the task lock, and a released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
 
-Dispatch is staged (`agents/asuka.md:288`): start with at most 3 workers. Add a 4th or 5th only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 5 speculatively. Parallel work goes out as parallel `subagent` calls in one turn.
+Dispatch is staged ("Dispatch and admission" in `agents/asuka.md`): start with at most 3 workers. Add a 4th or 5th only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 5 speculatively. Parallel work goes out as parallel `subagent` calls in one turn.
 
 Every subagent call carries a task and a header, including planner, reviewer, researcher and explore. Continue a lane with `subagent(sessionID=..., prompt="[<header>]\n...")` instead of creating a new task, unless the lane is unrecoverable.
 
 ## 8. RESULT and verdict flow
 
-The worker posts STATUS/ASK/RESULT and returns a 300-word envelope (Status, Mutations, Novelty, Edge-Cases, Deliverables). A RESULT flips the task to `review` and raises review debt.
+The worker posts STATUS/ASK/RESULT and returns a 300-word envelope (Status, Mutations, Verification, Risks, Open questions). A RESULT flips the task to `review` and raises review debt.
 
-The router verifies before it trusts (`agents/asuka.md:315-342`):
+The router verifies before it trusts ("Verification with read_shell" in `agents/asuka.md`):
 
 - read the diff, status and log with `read_shell`,
 - re-run the acceptance command and compare counts,
@@ -133,7 +133,7 @@ Three checks shape a round:
 - A stale lane is steered once, then killed, then re-dispatched as a new task with a note pointing at the failed id. `board_task_resume` reopens a stalled, failed, waiting or blocked task.
 - An ASK is answered, or decided with the human, then resumed or cancelled. The router never debugs the blocker itself and never takes over the file.
 - Never leave two live sessions writing as the same task. A promoted fork keeps the old id as an alias only.
-- Persistence: a lane does not stop at "no witness found". It ends in a finalized proof, an exact determination, or a precise frontier with measured numbers and the exact reason it cannot continue.
+- Persistence: a lane ends when its output is verified and integrated (`board_verdict` then `board_merge`), or when it is definitively blocked and reported with an ASK or a Failure RESULT naming the exact blocker; never abandon a live task silently.
 
 ### The router loop
 
@@ -162,4 +162,4 @@ One turn of the loop is digest, then poll, then act on what changed, then digest
 
 ## 11. Report
 
-One report per swarm, at the end (`agents/asuka.md:509-519`): what shipped per lane with the integrated path, evidence (command and counts), open items, the plan path, and what was persisted to memo or as skills. No step replay, no apology, no permission request.
+One report per swarm, at the end ("Report" in `agents/asuka.md`): what shipped per lane with the integrated path, evidence (command and counts), open items, the plan path, and what was persisted to memo or as skills. No step replay, no apology, no permission request.

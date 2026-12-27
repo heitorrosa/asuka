@@ -13,6 +13,7 @@ OpenCode host
 │   ├── gui/                               read-only Board panel for OpenCode Desktop
 │   ├── opencode-memo/                     memo glue (memory and skills)
 │   ├── read-shell/                        read_shell, the router's only command path
+│   ├── reload/                            reload tool, 30 s restart cooldown lock
 │   ├── sessions/                          session_list/read/metrics/prompt/promote
 │   └── vision/                            image description for text-only models
 ├── skills/                                on-demand SKILL.md workflows
@@ -26,7 +27,7 @@ Installed, the tree is copied into `~/.config/opencode` and OpenCode autoloads i
 
 OpenCode owns sessions, the tool loop, the model provider and the MCP transport. The harness only shapes them:
 
-- `opencode.json` sets `shell: bash`, the plugin registry, `default_agent: asuka`, `experimental.subagent_depth: 2`, disables the built-in `build`, `plan` and `explore` agents, denies `webfetch`/`websearch` globally, turns automatic compaction off, and declares the MCP servers.
+- `opencode.json` sets `shell: bash`, the plugin registry, `default_agent: asuka`, `experimental.subagent_depth: 2`, disables the built-in `build`, `plan` and `explore` agents, allows `webfetch`/`websearch` globally (`opencode.json:35-46`), turns automatic compaction off, and declares three remote MCP servers.
 - `cli.json` is UI preference only (sidebar, thinking display, verbosity, tabs, terminal title, devtools, image preview).
 - `acp.jsonc` configures the compression plugin (thresholds, nudge growth, preserved recent messages).
 
@@ -84,16 +85,15 @@ Worktree identity is the key `wt-<task-id>` (or a slug), and the header `[<task-
 
 ## MCP servers
 
-Declared in `opencode.json` under `mcp.servers`:
+Declared in `opencode.json` under `mcp.servers` (`opencode.json:50-65`), exactly three remote servers:
 
-| Server | Type | Purpose |
+| Server | URL | Purpose |
 | --- | --- | --- |
-| `donsetch` | local (`npx -y donsetch mcp`) | web fetch, search, crawl, screenshots |
-| `context7` | remote | up-to-date library documentation |
-| `grep_app` | remote | GitHub code search |
-| `composio` | remote | Composio tool integrations |
+| `context7` | `https://mcp.context7.com/mcp` | up-to-date library documentation |
+| `grep_app` | `https://mcp.grep.app` | GitHub code search |
+| `composio` | `https://connect.composio.dev/mcp` | Composio tool integrations |
 
-The router reaches MCP tools through Code Mode: the `execute` tool exposes them as namespaces, and `search` inside execute finds a tool by name.
+Memo is a separate local plugin MCP (`plugins/opencode-memo/index.js:32-35`, default `http://localhost:8000/mcp`); it is not in `opencode.json`. The router reaches MCP tools through Code Mode: the `execute` tool exposes them as namespaces, and `search` inside execute finds a tool by name.
 
 ## Plugins
 
@@ -101,8 +101,9 @@ The router reaches MCP tools through Code Mode: the `execute` tool exposes them 
 | --- | --- |
 | `board` | coordination: messages, tasks, worktrees, gates, liveness, digest |
 | `gui` | experimental read-only Board panel in the OpenCode Desktop side region |
-| `opencode-memo` | glue to the memo MCP server: skill_create tool, orientation block, reminders |
-| `read-shell` | `read_shell`, an allowlisted read-only POSIX-style shell tool for the router (universal verbs inline on POSIX and Windows) |
+| `opencode-memo` | local plugin MCP for memo (`http://localhost:8000/mcp` default): `skill_create` tool, orientation block, reminders |
+| `read-shell` | `read_shell`, an allowlisted read-only POSIX-style shell tool for the router (32 KiB/30 s cap, no pipes or redirects) |
+| `reload` | `reload` tool: schedules a detached `opencode service restart` with a 30 s cooldown lock (`plugins/reload/README.md:1-68`) |
 | `sessions` | session listing, reading, metrics, prompting and promoting |
 | `vision` | describes image attachments for text-only models via a hidden vision session |
 
