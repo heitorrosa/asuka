@@ -2,6 +2,7 @@
 import { resolveRoot } from "./context.js";
 import { countBy } from "./render.js";
 import { stallEntries } from "../digest.js";
+import { goalStale } from "../tasks/rules.js";
 
 export function boardDigestTool(deps, config) {
   return {
@@ -16,6 +17,10 @@ export function boardDigestTool(deps, config) {
       const running = list.filter((t) => t.status === "dispatching" || t.status === "running");
       const ready = list.filter((t) => t.status === "ready");
       const stalls = stallEntries(list);
+      const board = deps.store.readBoard(root);
+      const goalStaleTasks = list
+        .filter((t) => goalStale(t, board))
+        .map((t) => ({ task_id: t.id, goal_stale: true }));
       const perCaller = Number.isFinite(Number(config.max_workers))
         ? Math.max(0, Math.floor(Number(config.max_workers)))
         : 5;
@@ -33,7 +38,7 @@ export function boardDigestTool(deps, config) {
         "stalled: " + (stalls.length ? stalls.map((s) => s.task_id).join(", ") : "(none)"),
         "queue: " + (byStatus.queued || 0) + "  running: " + running.length + "  review: " + (byStatus.review || 0),
       ];
-      return { content: lines.join("\n"), stalls };
+      return { content: lines.join("\n"), stalls, goal_stale: goalStaleTasks };
     },
   };
 }

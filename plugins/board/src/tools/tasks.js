@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseHeader } from "../ids.js";
-import { worktreeIdOf } from "../tasks/rules.js";
+import { goalStale, worktreeIdOf } from "../tasks/rules.js";
 import { attachReviewerSession, canonicalBasis, autoAttachSession } from "../host/binding.js";
 import {
   ctxBoard,
@@ -47,7 +47,7 @@ export function normalizeList(v) {
     .filter(Boolean);
 }
 
-export function briefTask(task) {
+export function briefTask(task, state = null) {
   if (!task) return {};
   return {
     id: task.id,
@@ -67,11 +67,12 @@ export function briefTask(task) {
     review_requested_at: task.review_requested_at ?? null,
     review_started_at: task.review_started_at ?? null,
     review_deadline_at: task.review_deadline_at ?? null,
+    ...(goalStale(task, state) ? { goal_stale: true } : {}),
   };
 }
 
-export function treeRows(tasks) {
-  const rows = (tasks || []).map(briefTask);
+export function treeRows(tasks, state = null) {
+  const rows = (tasks || []).map((t) => briefTask(t, state));
   const byId = new Map(rows.map((r) => [r.id, r]));
   const children = new Map();
   const roots = [];
@@ -136,6 +137,12 @@ export function taskCreateTool(deps, config) {
           type: "string",
           description: "Recorded metadata (worker, reviewer, ...): permissions come from the session's bound role, never from this field",
         },
+        priority: {
+          type: "integer",
+          minimum: 0,
+          maximum: 2,
+          description: "Task priority 0 (highest) to 2 (lowest), default 1",
+        },
       },
       required: ["title"],
       additionalProperties: false,
@@ -161,6 +168,7 @@ export function taskCreateTool(deps, config) {
         review_mode: args && args.review_mode ? String(args.review_mode) : null,
         worktree_key: args && args.worktree_key ? String(args.worktree_key) : null,
         role: args && args.role ? String(args.role) : null,
+        priority: args && args.priority !== undefined ? args.priority : 1,
         created_by: (context && context.sessionID) || null,
       });
       if (!task) return { content: errJson("Task creation failed.") };
@@ -334,8 +342,9 @@ export function taskListTool(deps) {
       if (args && args.agent) filter.agent = String(args.agent);
       if (args && args.task_id) filter.id = String(args.task_id);
       const list = deps.tasks.list(root, filter);
-      if (args && args.tree === true) return { content: renderTaskTable(treeRows(list), deps) };
-      const rows = list.map(briefTask);
+      const board = deps.store.readBoard(root);
+      if (args && args.tree === true) return { content: renderTaskTable(treeRows(list, board), deps) };
+      const rows = list.map((t) => briefTask(t, board));
       return { content: renderTaskTable(rows, deps) };
     },
   };
@@ -363,10 +372,10 @@ export function taskResumeTool(deps) {
       if (!id) return { content: errJson("`task_id` is required.") };
       const task = deps.tasks.get(root, id);
       if (!task) return { content: errJson("Unknown task '" + id + "'.") };
-      if (!["stalled", "failed", "waiting", "blocked", "review"].includes(task.status))
-        return { content: errJson("Task '" + id + "' is " + task.status + "; resume only applies to stalled/failed/waiting/blocked/review.") };
+      if (!["stalled", "failed", "waiting", "blocked", "review", "cancelled"].includes(task.status))
+        return { content: errJson("Task '" + id + "' is " + task.status + "; resume only applies to stalled/failed/waiting/blocked/review/cancelled.") };
       const note = String((args && args.note) || "");
-      const patch = { session_id: null, attempts: (task.attempts || 0) + 1 };
+      const patch = { session_id: null, attempts: (task.attempts || 0) + 1, fresh_seq: true };
       if (note) patch.resume_note = note;
       const next = await deps.tasks.transition(root, id, "ready", patch);
       return { content: okJson(taskPayload(next)) };

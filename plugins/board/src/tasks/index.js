@@ -21,8 +21,106 @@ import {
   liveWorktreeSiblings,
   normalizeRole,
   normalizeWorktreeKey,
+  effectivePriority,
   worktreeIdOf,
 } from "./rules.js";
+
+function seqOf(task) {
+  const n = Number(task && task.seq);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function entryLess(a, b) {
+  if (a.eff !== b.eff) return a.eff < b.eff;
+  if (a.seq !== b.seq) return a.seq < b.seq;
+  return String(a.id) < String(b.id);
+}
+
+export function heapPush(heap, entry) {
+  heap.push(entry);
+  let i = heap.length - 1;
+  while (i > 0) {
+    const parent = (i - 1) >> 1;
+    if (!entryLess(heap[i], heap[parent])) break;
+    [heap[i], heap[parent]] = [heap[parent], heap[i]];
+    i = parent;
+  }
+  return heap;
+}
+
+export function heapPop(heap) {
+  if (!heap.length) return null;
+  const top = heap[0];
+  const last = heap.pop();
+  if (heap.length) {
+    heap[0] = last;
+    let i = 0;
+    for (;;) {
+      const l = i * 2 + 1;
+      const r = l + 1;
+      let best = i;
+      if (l < heap.length && entryLess(heap[l], heap[best])) best = l;
+      if (r < heap.length && entryLess(heap[r], heap[best])) best = r;
+      if (best === i) break;
+      [heap[i], heap[best]] = [heap[best], heap[i]];
+      i = best;
+    }
+  }
+  return top;
+}
+
+export function readyEntry(task, at) {
+  return { eff: effectivePriority(task, at), seq: seqOf(task), id: task.id };
+}
+
+/**
+ * Lazy-deletion min-heap of promotable queued tasks, ordered by
+ * (effectivePriority, seq, id). Stale entries are discarded on pop.
+ */
+export function promoteReadyFromState(state, now = Date.now, entries = null) {
+  const at = typeof now === "function" ? now() : Number(now) || Date.now();
+  const heap = [];
+  if (entries) {
+    for (const e of entries) {
+      const task = state.tasks[e && e.id];
+      if (!task) continue;
+      heapPush(heap, {
+        eff: e && Number.isFinite(Number(e.eff)) ? Number(e.eff) : effectivePriority(task, at),
+        seq: e && Number.isFinite(Number(e.seq)) ? Number(e.seq) : seqOf(task),
+        id: e.id,
+      });
+    }
+  } else {
+    const seen = new Set();
+    for (const id of state.order || []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const task = state.tasks[id];
+      if (!task || task.status !== "queued" || !doneDeps(state, task.deps)) continue;
+      heapPush(heap, readyEntry(task, at));
+    }
+  }
+  const promoted = [];
+  const tombstoned = new Set();
+  while (heap.length) {
+    const entry = heapPop(heap);
+    const id = entry.id;
+    const task = state.tasks[id];
+    if (!task || tombstoned.has(id)) continue;
+    if (task.status !== "queued" || !doneDeps(state, task.deps)) continue;
+    if (entry.eff !== effectivePriority(task, at) || entry.seq !== seqOf(task)) {
+      tombstoned.add(id);
+      continue;
+    }
+    tombstoned.add(id);
+    task.status = "ready";
+    task.updated_at = at;
+    task.metrics = task.metrics || zeroMetrics(at);
+    task.metrics.last_event_at = at;
+    promoted.push(id);
+  }
+  return promoted;
+}
 
 export class TaskService {
   constructor({ store, config = {}, worktrees, now = Date.now } = {}) {
@@ -65,9 +163,13 @@ export class TaskService {
       review_mode = null,
       worktree_key = null,
       role = null,
+      priority = 1,
     } = {},
   ) {
     const at = this.now();
+    const rawPriority = Number(priority);
+    const priorityValue = Number.isInteger(rawPriority) && rawPriority >= 0 && rawPriority <= 2 ? rawPriority : 1;
+    const goalVersion = Number(this.store.readBoard(root).goal?.version) || 0;
     const maxAttempts = Number.isFinite(Number(max_attempts))
       ? Math.max(1, Math.floor(Number(max_attempts)))
       : 2;
@@ -77,6 +179,7 @@ export class TaskService {
     const roleValue = normalizeRole(role);
 
     return this._mutate(root, async (state) => {
+      const seq = Math.max(Number(state.next_seq) || 1, Number(state.next_task) || 1);
       let id = taskId(at);
       let salt = 0;
       while (state.tasks[id]) {
@@ -136,6 +239,9 @@ export class TaskService {
         attempt_log: [],
         max_attempts: maxAttempts,
         deadline_at: null,
+        goal_version: goalVersion,
+        priority: priorityValue,
+        seq,
         created_at: at,
         updated_at: at,
         started_at: null,
@@ -151,8 +257,8 @@ export class TaskService {
 
       state.tasks[id] = task;
       state.order.push(id);
-      state.next_task = (Number(state.next_task) || state.next_seq || 1) + 1;
-      state.next_seq = Math.max(Number(state.next_seq) || 1, state.next_task);
+      state.next_task = seq + 1;
+      state.next_seq = seq + 1;
       return task;
     });
   }
@@ -453,7 +559,14 @@ export class TaskService {
       const task = state.tasks[id];
       if (!task) return null;
       const at = this.now();
-      const merged = { ...task, ...patch, id: task.id, root: task.root };
+      const { fresh_seq, ...taskPatch } = patch || {};
+      const merged = { ...task, ...taskPatch, id: task.id, root: task.root };
+      if (fresh_seq) {
+        const seq = Math.max(Number(state.next_seq) || 1, Number(state.next_task) || 1);
+        merged.seq = seq;
+        state.next_seq = seq + 1;
+        state.next_task = seq + 1;
+      }
       merged.status = status;
       merged.updated_at = at;
       if (status === "running" && !merged.started_at) merged.started_at = at;
@@ -495,18 +608,9 @@ export class TaskService {
   }
 
   async promoteReady(root) {
-    const promoted = [];
+    let promoted = [];
     await this._mutate(root, async (state) => {
-      const at = this.now();
-      for (const id of state.order) {
-        const task = state.tasks[id];
-        if (!task || task.status !== "queued") continue;
-        if (!doneDeps(state, task.deps)) continue;
-        task.status = "ready";
-        task.updated_at = at;
-        task.metrics.last_event_at = at;
-        promoted.push(task.id);
-      }
+      promoted = promoteReadyFromState(state, this.now());
       return promoted;
     });
     return promoted;
