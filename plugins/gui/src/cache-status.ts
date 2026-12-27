@@ -1,0 +1,288 @@
+import * as ui from "@opencode/ui"
+
+const POLL_SECONDS = 3
+
+type Summary = {
+  reqHit: number | null
+  sessionHit: number | null
+  subsHit: number | null
+  subsCount: number
+  totalHit: number
+  totalTokens: number
+  cacheReadTotal: number
+  cacheWriteTotal: number
+  savedCost: number | null
+  trend: { req: string; session: string; subs: string; total: string }
+}
+
+const state = {
+  summary: null as Summary | null,
+  error: "",
+  popup: false,
+}
+
+let signal: any = null
+let disposed = false
+
+function set(patch: Partial<typeof state>) {
+  Object.assign(state, patch)
+  signal?.Fire()
+}
+
+function num(v: any): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : 0
+}
+
+function fmtTokens(n: number): string {
+  const v = Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : Math.abs(n) >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n))
+  return v.replace(/\.0([KM])$/, "$1")
+}
+
+function ratio(read: number, input: number): number | null {
+  const total = read + input
+  return total > 0 ? (read / total) * 100 : null
+}
+
+function fmtPct(v: number | null): string {
+  return v == null ? "--" : `${v.toFixed(0)}%`
+}
+
+function arrow(now: number | null, before: number | null): string {
+  if (now == null || before == null || Math.abs(now - before) < 0.2) return ""
+  return now > before ? "↑" : "↓"
+}
+
+function tokens(info: any) {
+  const t = info?.tokens ?? {}
+  return {
+    input: num(t.input),
+    output: num(t.output),
+    reasoning: num(t.reasoning),
+    read: num(t.cache?.read ?? t.cacheRead),
+    write: num(t.cache?.write ?? t.cacheWrite),
+  }
+}
+
+function totalOf(t: { input: number; output: number; reasoning: number; read: number; write: number }): number {
+  return t.input + t.output + t.reasoning + t.read + t.write
+}
+
+async function get(server: any, path: string): Promise<any> {
+  try {
+    const res = await server.RequestAsync("GET", path)
+    return res?.ok ? res.json : null
+  } catch {
+    return null
+  }
+}
+
+async function fetchSummary(server: any, sessionId: string): Promise<Summary | null> {
+  const sessions = await get(server, "/session")
+  if (!Array.isArray(sessions)) return null
+  const main = (sessionId && sessions.find((s: any) => s.id === sessionId)) ||
+    sessions.find((s: any) => !s.parentID) || sessions[0]
+  if (!main) return null
+
+  const mainInfo = (await get(server, `/session/${encodeURIComponent(main.id)}`)) || main
+  const msgs = await get(server, `/session/${encodeURIComponent(main.id)}/message`)
+  const assistants = (Array.isArray(msgs) ? msgs : [])
+    .map((m: any) => m?.info ?? m)
+    .filter((info: any) => info?.role === "assistant")
+    .sort((a: any, b: any) => num(b?.time?.created ?? b?.created) - num(a?.time?.created ?? a?.created))
+    .slice(0, 50)
+
+  const mt = tokens(mainInfo)
+  const sessionHit = ratio(mt.read, mt.input)
+  const reqInfo = assistants[0]
+  const rt = tokens(reqInfo)
+  const reqHit = reqInfo ? ratio(rt.read, rt.input) ?? sessionHit : sessionHit
+
+  const children = sessions.filter((s: any) => s.parentID === main.id).slice(0, 50)
+  const details = await Promise.allSettled(
+    children.map((c: any) => get(server, `/session/${encodeURIComponent(c.id)}`)),
+  )
+  let subRead = 0
+  let subInput = 0
+  let subTokens = 0
+  let reading = 0
+  for (const r of details) {
+    if (r.status !== "fulfilled" || !r.value) continue
+    reading++
+    const t = tokens(r.value)
+    subRead += t.read
+    subInput += t.input
+    subTokens += totalOf(t)
+  }
+  const subsHit = reading > 0 ? ratio(subRead, subInput) : null
+  const totalTokens = totalOf(mt) + subTokens
+  const cacheReadTotal = mt.read + subRead
+  const cacheWriteTotal = mt.write + details.reduce((sum, r) => {
+    if (r.status !== "fulfilled" || !r.value) return sum
+    return sum + tokens(r.value).write
+  }, 0)
+  const totalHit = ratio(cacheReadTotal, mt.input + subInput)
+  const savedCost = num(mainInfo?.cost) > 0 ? num(mainInfo.cost) : null
+  const prev = state.summary
+
+  return {
+    reqHit,
+    sessionHit,
+    subsHit,
+    subsCount: reading,
+    totalHit,
+    totalTokens,
+    cacheReadTotal,
+    cacheWriteTotal,
+    savedCost,
+    trend: {
+      req: arrow(reqHit, prev?.reqHit ?? null),
+      session: arrow(sessionHit, prev?.sessionHit ?? null),
+      subs: arrow(subsHit, prev?.subsHit ?? null),
+      total: arrow(totalHit, prev?.totalHit ?? null),
+    },
+  }
+}
+
+function label(s: Summary | null): string {
+  if (!s) return "cache status: unavailable"
+  const total = fmtTokens(s.totalTokens)
+  const hit = fmtPct(s.totalHit)
+  const req = s.reqHit != null ? ` (${fmtPct(s.reqHit)}${s.trend.req})` : ""
+  return `${total} tok · cache hit ${hit}${s.trend.total}${req}`
+}
+
+function popup(view: any) {
+  if (!state.popup || !state.summary) return null
+  const s = state.summary
+  const close = view.Handler(() => set({ popup: false }))
+  const rows: any[] = [
+    ui.row({ justify: "between", align: "center", pb: 6 }, [
+      ui.text(`${fmtPct(s.totalHit)} · ${fmtTokens(s.totalTokens)} tok`, {
+        size: 13,
+        weight: "semibold",
+        color: "text-strong",
+      }),
+      ui.button({ text: "Close", variant: "ghost", onPress: close }),
+    ]),
+    ui.row({ justify: "between", px: 6, py: 3 }, [
+      ui.text("Request", { size: 11, color: "text-weak" }),
+      ui.text("{1}{2}", fmtPct(s.reqHit), s.trend.req, { size: 11, color: "text-base" }),
+    ]),
+    ui.row({ justify: "between", px: 6, py: 3 }, [
+      ui.text("Session total", { size: 11, color: "text-weak" }),
+      ui.text("{1}{2}", fmtPct(s.sessionHit), s.trend.session, { size: 11, color: "text-base" }),
+    ]),
+    ui.divider(),
+    ui.row({ justify: "between", px: 6, py: 3 }, [
+      ui.text("Subagents", { size: 11, color: "text-weak" }),
+      ui.text(
+        "{1}{2} ({3})",
+        s.subsCount ? fmtPct(s.subsHit) : "--",
+        s.trend.subs,
+        s.subsCount,
+        { size: 11, color: "text-base" },
+      ),
+    ]),
+    ui.divider(),
+    ui.row({ justify: "between", px: 6, py: 3 }, [
+      ui.text("Total", { size: 11, color: "text-weak" }),
+      ui.text("{1}{2} · {3} tok", fmtPct(s.totalHit), s.trend.total, fmtTokens(s.totalTokens), {
+        size: 11,
+        color: "text-base",
+      }),
+    ]),
+    ui.row({ justify: "between", px: 6, py: 3 }, [
+      ui.text("Cache read", { size: 11, color: "text-weak" }),
+      ui.text("{1} tok", fmtTokens(s.cacheReadTotal), { size: 11, color: "text-base" }),
+    ]),
+  ]
+  if (s.cacheWriteTotal > 0) {
+    rows.push(
+      ui.row({ justify: "between", px: 6, py: 3 }, [
+        ui.text("Cache write", { size: 11, color: "text-weak" }),
+        ui.text("{1} tok", fmtTokens(s.cacheWriteTotal), { size: 11, color: "text-base" }),
+      ]),
+    )
+  }
+  if (s.savedCost != null) {
+    rows.push(ui.divider(), ui.row({ justify: "between", px: 6, py: 3 }, [
+      ui.text("Saved", { size: 11, color: "text-weak" }),
+      ui.text("${1}", s.savedCost.toFixed(2), { size: 11, color: "status-success" }),
+    ]))
+  }
+  return ui.box({ w: "full", h: "full", fill: "bg-base", opacity: 0.6, onPress: close }, [
+    ui.frame(
+      {
+        pin: { right: 16, bottom: 44 },
+        w: 300,
+        fill: "surface-1",
+        border: "border-strong",
+        radius: 8,
+        px: 12,
+        py: 10,
+        gap: 2,
+      },
+      rows,
+    ),
+  ])
+}
+
+export function installCacheStatus(ctx: any) {
+  signal = ctx.CreateSignal()
+  const server = ctx.GetService("Server")
+  let sessionId = ""
+  disposed = false
+  ctx.Disposing?.Connect?.(() => {
+    disposed = true
+  })
+
+  async function refresh() {
+    try {
+      const summary = await fetchSummary(server, sessionId)
+      if (disposed) return
+      set({ summary, error: summary ? "" : "cache status: unavailable" })
+    } catch (e: any) {
+      if (!disposed) set({ error: String(e?.message ?? e) })
+    }
+  }
+
+  function tick() {
+    if (disposed) return
+    void refresh().finally(() => {
+      if (!disposed) task.delay(POLL_SECONDS, tick)
+    })
+  }
+
+  ctx.AddSlot({
+    id: "cache-status",
+    at: "window.bottom",
+    order: 100,
+    render(view: any, props: any) {
+      return view.Memo("cache-status", signal.Version(), () => {
+        sessionId = props?.sessionId ?? ""
+        const s = state.summary
+        return ui.row({ px: 10, py: 3, gap: 6, align: "center" }, [
+          ui.button({
+            text: label(s),
+            variant: "ghost-muted",
+            onPress: view.Handler(() => set({ popup: !state.popup })),
+          }),
+          state.error ? ui.text(state.error, { size: 10, color: "status-warning" }) : ui.spacer(),
+        ])
+      })
+    },
+  })
+
+  ctx.AddSlot({
+    id: "cache-status-popup",
+    at: "window.overlay",
+    order: 100,
+    render(view: any) {
+      return view.Memo("cache-status-popup", signal.Version(), () => popup(view))
+    },
+  })
+
+  void refresh()
+  task.delay(POLL_SECONDS, tick)
+}
