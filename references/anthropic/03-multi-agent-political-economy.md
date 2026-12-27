@@ -3,8 +3,8 @@
 Digest of "Prompts and harness for five simulated multi-agent experiments", the
 `anthropics/multi-agent-political-economy` repository created 2026-12-04 at
 https://github.com/anthropics/multi-agent-political-economy. The accompanying
-post https://www.anthropic.com/research/multi-agent-governance credits Andrew
-Hall, Helen Wang, Carolyn Zou, Miles McCain, and Deep Ganguli.
+post https://www.anthropic.com/research/multi-agent-governance credits
+Andrew Hall, Helen Wang, Carolyn Zou, Miles McCain, and Deep Ganguli.
 
 ## Scope and provenance
 
