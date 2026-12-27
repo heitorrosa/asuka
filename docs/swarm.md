@@ -98,9 +98,11 @@ The reviewer is a separate seat, never the worker: `board_task_attach` with `rol
 
 ## 7. Staging and slot limits
 
-`max_workers` (default 5, `plugins/board/src/config.js:11`) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot (`plugins/board/src/tasks/rules.js:88`). Admission reserves the slot under the task lock, and a released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
+`max_workers` (default 8, `plugins/board/config.json:2`, overriding `plugins/board/src/config.js:11`) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot (`plugins/board/src/tasks/rules.js:88`). Admission reserves the slot under the task lock, and a released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
 
-Dispatch is staged ("Dispatch and admission" in `agents/asuka.md`): start with at most 3 workers. Add a 4th or 5th only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 5 speculatively. Parallel work goes out as parallel `subagent` calls in one turn.
+Dispatch is staged ("Dispatch and admission" in `agents/asuka.md`): start with at most 3 workers, then add lanes up to 8 only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 8 speculatively. Parallel work goes out as parallel `subagent` calls in one turn.
+
+`experimental.subagent_depth` stays at 2 (`opencode.json:11`) so a master orchestrator can dispatch asukas that each spawn their own subagents under their own limit.
 
 Every subagent call carries a task and a header, including planner, reviewer, researcher and explore. Continue a lane with `subagent(sessionID=..., prompt="[<header>]\n...")` instead of creating a new task, unless the lane is unrecoverable.
 

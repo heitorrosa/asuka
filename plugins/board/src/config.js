@@ -8,7 +8,7 @@ import path from "node:path";
 const TAG = "[board]";
 
 export const DEFAULT_CONFIG = {
-  max_workers: 5,
+  max_workers: 8,
   max_attempts: 2,
   stall_idle_ms: 300000,
   stall_board_ms: 600000,

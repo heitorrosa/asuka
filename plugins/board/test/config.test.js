@@ -6,9 +6,9 @@ import path from "node:path";
 import { DEFAULT_CONFIG, loadConfig } from "../src/config.js";
 
 test("defaults come from config.json with a single per-caller budget", () => {
-  assert.equal(DEFAULT_CONFIG.max_workers, 5);
+  assert.equal(DEFAULT_CONFIG.max_workers, 8);
   const config = loadConfig({});
-  assert.equal(config.max_workers, 5);
+  assert.equal(config.max_workers, 8);
 });
 
 test("state board dir defaults under ~/.local/share/opencode/board", () => {
