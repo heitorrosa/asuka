@@ -1,0 +1,13 @@
+#:schema ../plugin.schema.json
+id = "gui"
+name = "GUI"
+version = "0.2.0"
+contract = "1.22"
+description = "Read-only board panel and cache status"
+entry = "init.ts"
+app = "app.ts"
+capabilities = ["server-rpc"]
+
+[[stores]]
+name = "gui"
+scope = "global"
