@@ -93,6 +93,27 @@ export function renderBoardBlock(snapshot) {
 }
 
 /**
+ * Render the frozen goal headline block from board.goal.
+ * Exact headline and up to 12 constraints, never paraphrased or truncated;
+ * byte-stable for a given goal.version so the prompt cache survives renders.
+ * Returns "" when there is no headline or constraint to show.
+ */
+export function renderGoalBlock(goal) {
+  const g = goal && typeof goal === "object" ? goal : {};
+  const headline = typeof g.headline === "string" && g.headline.trim() ? g.headline : "";
+  const constraints = Array.isArray(g.constraints)
+    ? g.constraints.filter((c) => typeof c === "string" && c.trim()).slice(0, 12)
+    : [];
+  if (!headline && constraints.length === 0) return "";
+  const version = Number(g.version);
+  const v = Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0;
+  const lines = [`## Goal (v${v})`];
+  if (headline) lines.push(headline);
+  for (const c of constraints) lines.push(`- ${c}`);
+  return lines.join("\n") + "\n";
+}
+
+/**
  * Structured stall rows for board_digest: one entry per stalled task.
  * flag is the liveness stall kind (or the first recorded stall flag);
  * age_ms counts from the stall stamp, falling back to the task's last update.
