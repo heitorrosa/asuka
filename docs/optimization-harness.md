@@ -85,7 +85,7 @@ Each tier has a development split and a frozen, untouched held-out validation sp
 
 A candidate is gated against the current best baseline on both the development and held-out splits (MISSION GATE-05 through GATE-09, CTRL-06).
 
-- **Tier 0** must be green: all board Node tests (239+), run with `cd plugins/board && node --test test/*.test.js` ([development.md](development.md)); `scripts/check-doc-changes.py` (`python3 scripts/check-doc-changes.py` on POSIX, `python scripts/check-doc-changes.py` on Windows); every immutable invariant in `docs/` and `references/`; zero pass-rate regression and zero new failure signatures.
+- **Tier 0** must be green: all board Node tests (320, 315 pass, 0 fail, 5 skipped), run with `cd plugins/board && node --test test/*.test.js` ([development.md](development.md)); `scripts/check-doc-changes.py` (`python3 scripts/check-doc-changes.py` on POSIX, `python scripts/check-doc-changes.py` on Windows); every immutable invariant in `docs/` and `references/`; zero pass-rate regression and zero new failure signatures.
 - **Tier 1** requires repeatable gains across median/p90 token burn, prompt-cache hit ratio, round trips, latency, failure counters, or capability pass rate, without unverified bloat.
 - Every hypothesis, diff, trial delta and verdict goes into the append-only `optimization/ledger.jsonl`.
 - On regression, a non-repeatable gain, or held-out overfit, `git revert` the candidate diff and record the result. A single trial never promotes a change.

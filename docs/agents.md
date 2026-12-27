@@ -47,17 +47,16 @@ Its output is one RESULT to ALL, at most 600 words, with fixed sections: Facts (
 
 Definition: `agents/worker.md`.
 
-The implementation lane. It gets `edit` and `shell` (plus reads and `external_directory`), and loses `subagent`, web tools and `session_*`. It works inside exactly one worktree, for exactly one board task, posts STATUS every 2 tool calls or 2 minutes, commits inside the worktree, and returns one 300-word envelope to ALL:
+The implementation lane. It gets `edit` and `shell` (plus reads and `external_directory`), and loses `subagent`, web tools and `session_*`. Its first call is `board_task_attach(header)`; it works inside exactly one worktree, for exactly one board task, posts STATUS every 2 tool calls or 2 minutes, commits inside the worktree, and returns one 300-word RESULT envelope to ALL:
 
 ```
 Status: Success | Failure | Conditional
-Mutations: paths and what changed
-Verification: exact command and its output/counts
-Risks: unresolved items, warnings, limits
-Open questions: blockers or decisions needed
+Mutations: absolute or worktree-relative paths, one line each, what changed
+Edge-Cases: unresolved items, warnings, known limits, cross-lane blockers
+Deliverables: exact test command, pass/fail counts, key outputs
 ```
 
-The worker never creates boards or tasks, never spawns subagents, never merges.
+Open questions belong under Edge-Cases; a failed run includes the exact failing command and output. The worker never creates boards or tasks, never spawns subagents, never verdicts its own task, and never merges.
 
 ## reviewer
 

@@ -19,6 +19,8 @@ The full harness documentation lives in [docs/README.md](docs/README.md): archit
 - [configuration.md](docs/configuration.md) - OpenCode configuration
 - [development.md](docs/development.md) - developing and extending the harness
 - [optimization-harness.md](docs/optimization-harness.md) - the permanent self-optimization harness
+- [TESTING.md](docs/TESTING.md) - acceptance commands and measured test counts
+- [Goal-layer implementation plan](docs/superpowers/plans/2026-12-27-goal-layer-implementation.md) - files, interfaces and lane boundaries
 
 ## Install
 

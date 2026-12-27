@@ -12,6 +12,8 @@ The harness docs for Asuka, the personal OpenCode harness in this repository. Th
 | [configuration.md](configuration.md) | The fields that matter in `opencode.json`, `cli.json` and `acp.jsonc`, plus cross-platform specifics. |
 | [development.md](development.md) | Running the board suite, the worktree workflow, merging lanes, deploying, scripts and multi-OS notes. |
 | [optimization-harness.md](optimization-harness.md) | The experimental self-optimization subsystem: layout, CLI, isolation model, telemetry, benchmarks and gates. |
+| [TESTING.md](TESTING.md) | Acceptance commands, measured board test counts, the doc-changes check and the stale-claim check. |
+| [superpowers/plans/2026-12-27-goal-layer-implementation.md](superpowers/plans/2026-12-27-goal-layer-implementation.md) | Implementation plan for the Goal layer, `max_workers` 8 staged dispatch and priority heap. |
 
 ## Suggested reading order
 

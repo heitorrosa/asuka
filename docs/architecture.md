@@ -45,7 +45,7 @@ The router delegates through OpenCode's `subagent` tool. Every call is `subagent
 
 `plugins/board` is the heart of the harness. It is a file-backed multi-agent board: messages, a task queue with worktree isolation, liveness detection, and review/status gates. It has no server and no database; state is plain JSON on disk, written under a lock with atomic renames, and one in-process scheduler tick (1 s) drives promotion and liveness.
 
-It is both a set of tools (`board_attach`, `board_post`, `board_task_create`, `board_task_attach`, `board_verdict`, `board_digest`, ...) and a set of OpenCode hooks (`execute.before`, `execute.after`, `context`, `event`, `tool.transform`, scheduler). The hooks are where admission, auto-attach, the review gate and the status gate live. `docs/board.md` covers the lifecycle; `plugins/board/docs/` is the plugin's own design record.
+It is both a set of tools (`board_attach`, `board_post`, `board_goal_set`, `board_goal_amend`, `board_task_create`, `board_task_attach`, `board_verdict`, `board_digest`, ...) and a set of OpenCode hooks (`execute.before`, `execute.after`, `context`, `event`, `tool.transform`, scheduler). The hooks are where admission, auto-attach, the review gate, the status gate and the frozen Goal Headline block live. The board goal (`{version, headline, constraints, updated_at}`) is main-only; active tasks stamped under an older goal version are reported as `goal_stale`. `max_workers` is 8 with staged 3-to-8 dispatch and depth-2 orchestration. `docs/board.md` covers the lifecycle; `plugins/board/docs/` is the plugin's own design record.
 
 ## Orchestration in one picture
 

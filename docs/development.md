@@ -11,7 +11,7 @@ cd plugins/board
 node --test test/*.test.js
 ```
 
-The suite is 239 tests, all passing on Node v26.13.1 in the reference environment (`plugins/board/README.md:103-114`, `plugins/board/docs/TESTING.md`). Tests never import the plugin entry point; they exercise the modules directly and isolate state in a temporary `OPENCODE_BOARD_DIR`. They do not cover real git worktree creation, host hook delivery or cross-process lock contention.
+The suite is 320 tests: 315 pass, 0 fail, 5 skipped on Node v26.15.1 (`docs/TESTING.md`, `plugins/board/docs/TESTING.md`). Tests never import the plugin entry point; they exercise the modules directly and isolate state in a temporary `OPENCODE_BOARD_DIR`. They do not cover real git worktree creation, host hook delivery or cross-process lock contention.
 
 ## Worktree workflow
 

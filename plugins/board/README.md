@@ -110,8 +110,8 @@ cd C:\Users\Administrator\.local\share\opencode\swarm-refactor\board-split
 node --test test/*.test.js
 ```
 
-That runs the full suite (239 tests). See
-[Testing](docs/TESTING.md) for the detailed contract.
+That runs the full suite (320 tests: 315 pass, 0 fail, 5 skipped on Node
+v26.15.1). See [Testing](docs/TESTING.md) for the detailed contract.
 
 Typical swarm flow, driven by the router session:
 
@@ -170,7 +170,7 @@ values match the defaults.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `max_workers` | `5` | Maximum concurrently running tasks per caller. |
+| `max_workers` | `8` | Maximum concurrently running tasks per caller (dispatch is staged from 3 toward 8). |
 | `max_attempts` | `2` | Attempts before `release` marks a task failed. |
 | `worktree_base` | `null` | Optional base directory for new worktrees. |
 | `auto_remove_done` | `false` | Reserved: auto-remove worktree when done. |
@@ -228,7 +228,7 @@ them as forward-compatible configuration, not live behavior.
 
 - [Architecture](docs/ARCHITECTURE.md) — module graph, ownership, lifecycle.
 - [Hooks](docs/HOOKS.md) — the six registrations and their exact order.
-- [Tools](docs/TOOLS.md) — all 15 tools, schemas, side effects.
+- [Tools](docs/TOOLS.md) — tool surface, schemas, side effects (`src/tools/index.js` registers 17 tools, including main-only `board_goal_set` and `board_goal_amend`).
 - [Gates](docs/GATES.md) — review and status state machines.
 - [Testing](docs/TESTING.md) — suite, invariants, temp state.
 - [Migration](docs/MIGRATION.md) — live → fork → merge.

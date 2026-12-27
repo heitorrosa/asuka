@@ -6,7 +6,7 @@ The plugin entry is `src/index.js`, re-exported by `index.js`; `package.json` de
 
 ## Tools
 
-Fifteen tools are registered by the `tool.transform` hook:
+Seventeen tools are registered by the `tool.transform` hook (`plugins/board/src/tools/index.js:39-75`):
 
 | Tool | Owner | Purpose |
 | --- | --- | --- |
@@ -14,6 +14,8 @@ Fifteen tools are registered by the `tool.transform` hook:
 | `board_post` | board | Post INFO, ASK, RESULT, HOLD or VETO; ACK is posted by the board. |
 | `board_read` | board | Poll messages and a task summary with a cursor (`since`, `limit` 1-50, default 20). |
 | `board_reset` | board | Root only, revision-gated clear of the message history. |
+| `board_goal_set` | board | Main only: set the Goal Headline and capped constraints, incrementing `goal.version`. |
+| `board_goal_amend` | board | Main only: append one capped constraint, incrementing `goal.version`. |
 | `board_task_create` | tasks | Create a task; returns `{task_id, worktree_id, header, brief}`. |
 | `board_task_claim` | tasks | Pre-create the worktree (idempotent). |
 | `board_task_attach` | tasks | Mandatory first call of a dispatched child; binds, moves, seeds. |
@@ -24,7 +26,7 @@ Fifteen tools are registered by the `tool.transform` hook:
 | `board_worktree_remove` | tasks | Explicit worktree cleanup. |
 | `board_merge` | tasks | Integrate a lane's worktree. |
 | `board_verdict` | tasks | `done` or `rework`, with evidence. |
-| `board_digest` | digest | Ready queue, running tasks, free slots, stall flags. |
+| `board_digest` | digest | Ready queue, running tasks, free slots, stall flags, `goal_stale`. |
 
 `board_attach` and `board_task_attach` are the two fallback tools: if a session is not bound, they bind it. Authorization is checked per tool: reset, resume and cancel are limited to the root session, a bound participant or the task session, while `board_merge` is main-only (`plugins/board/src/tools/worktrees.js:110-120`). `board_verdict` is narrower still; see [Verdicts and merge](#verdicts-and-merge).
 
@@ -98,6 +100,14 @@ The header carries both the current and the legacy worktree id so old `[task;wt-
 
 `board_task_create` accepts `brief` (a path) and `brief_text`. The board writes `brief_text` to `briefs/<root>/<taskId>.md` in the state directory. The admission hook copies the brief into the worktree and rewrites the dispatch prompt to `header + BOARD BLOCK + original body`. The brief carries objective, owned files, interfaces, acceptance checks, envelope format and stop rules.
 
+## Goal layer and scheduling
+
+Each board root stores `board.goal = {version, headline, constraints, updated_at}` (`plugins/board/src/tools/context.js:46-81`), normalized to at most 12 constraints of at most 200 characters each, exact duplicates removed. Only the root (`main`) session may write it: `board_goal_set` replaces the headline and constraints, and `board_goal_amend` appends one constraint, both incrementing `goal.version` and accepting an optional `expected_version` to reject a concurrent stale write (`plugins/board/src/tools/board.js:400-492`). No worker or specialist may change the goal.
+
+The context hook renders a separate frozen Goal Headline block (`## Goal (v<N>)` plus verbatim headline and constraints) cached per `(root, goal.version)` and appended to `event.system` alongside the board block; byte-stability across renders preserves the prompt cache (`plugins/board/src/hooks.js:328-347`, `873-877`, `plugins/board/src/digest.js:101-118`). New tasks and dispatch attempts stamp `goal_version`; `goalStale(task, state)` marks any `queued`, `ready`, `dispatching`, `running` or `review` task whose stamp is older than `board.goal.version` (`plugins/board/src/tasks/rules.js:211-215`, `plugins/board/src/tasks/index.js:172,242`). `board_digest` and `board_task_list` report `goal_stale`, and `board_digest` reports ready queue, running tasks, per-caller free slots and stall flags.
+
+`max_workers` is 8 (`plugins/board/config.json:2`, overriding `plugins/board/src/config.js:11`), per caller; dispatch is staged from at most 3 workers and adds lanes toward 8 only when running lanes have auto-ACKed and posted STATUS, a lane is waiting or blocked, and the new lane is independent with disjoint files (`agents/asuka.md`, "Dispatch and admission"). `priority` is an integer `0..2` (default `1`, out-of-range falls back to `1`); `effectivePriority` subtracts one band for every 60 s a task waits, floored at `-1`, so tasks cannot starve (`plugins/board/src/tasks/rules.js:218-227`, `plugins/board/src/tasks/index.js:166-171`). `promoteReady` uses a lazy-deletion min-heap ordered by `(effectivePriority, seq, id)` that discards stale entries on pop (`plugins/board/src/tasks/index.js:39-115`).
+
 ## Gates
 
 Two independent modules: `src/gates/review-gate.js` (stateless; derives debt from task state each call) and `src/gates/status-gate.js` (per-session state). Both fail open on internal error (`plugins/board/docs/GATES.md:1-13`).
@@ -110,7 +120,7 @@ Hook order on `execute.before` is review gate, pending attach/admission, then st
 
 ## Liveness and digest
 
-The liveness module flags sessions as `IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED`, `UNATTACHED` or `AWAIT_VERDICT` from metrics and board silence (`stall_idle_ms`, `stall_board_ms`, `unattached_ms`, `await_verdict_ms`). A flag is a nudge, not a verdict. `board_digest` is the scheduler view: ready queue, running tasks, free slots and stall flags.
+The liveness module flags sessions as `IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED`, `UNATTACHED` or `AWAIT_VERDICT` from metrics and board silence (`stall_idle_ms`, `stall_board_ms`, `unattached_ms`, `await_verdict_ms`). A flag is a nudge, not a verdict. `board_digest` is the scheduler view: ready queue, running tasks, per-caller free slots, stall flags and `goal_stale` task ids.
 
 ## Verdicts and merge
 
