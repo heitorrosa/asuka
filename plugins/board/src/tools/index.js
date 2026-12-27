@@ -1,6 +1,8 @@
 // Tool surface entry point: registration order and the per-sender post bucket.
 import {
   boardAttachTool,
+  boardGoalAmendTool,
+  boardGoalSetTool,
   boardPostTool,
   boardReadTool,
   boardResetTool,
@@ -55,6 +57,10 @@ export function registerTools(editor, deps) {
   editor.add(boardPostTool(deps, rateLimited));
   editor.add(boardReadTool(deps));
   editor.add(boardResetTool(deps));
+
+  // ── goal tools (main only) ────────────────────────────────────────────────
+  editor.add(boardGoalSetTool(deps));
+  editor.add(boardGoalAmendTool(deps));
 
   // ── task tools ────────────────────────────────────────────────────────────
   editor.add(taskCreateTool(deps, config));
