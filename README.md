@@ -18,6 +18,7 @@ The full harness documentation lives in [docs/README.md](docs/README.md): archit
 - [memory.md](docs/memory.md) - memo and context management
 - [configuration.md](docs/configuration.md) - OpenCode configuration
 - [development.md](docs/development.md) - developing and extending the harness
+- [optimization-harness.md](docs/optimization-harness.md) - the permanent self-optimization harness
 
 ## Install
 

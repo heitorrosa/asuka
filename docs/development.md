@@ -22,7 +22,7 @@ Work is isolated per board task, not per file. A task owns a worktree (`git`, `s
 - Commit inside the worktree. Do not commit to a shared branch and do not merge from a worker.
 - Keep the lane branch until its result is integrated and its PR merges.
 
-On a machine where `~/.config/opencode` itself is the working repo and it is often dirty, lanes use `workspace: "direct"` with disjoint `files_touched` instead of worktrees (`skills/swarm-board-operation/SKILL.md:15`).
+On a machine where `~/.config/opencode` itself is the working repo and it is often dirty, lanes use `workspace: "direct"` with disjoint `files_touched` instead of worktrees (`agents/asuka.md:392`, `plugins/board/README.md:126-135`).
 
 ## Merging lanes
 
