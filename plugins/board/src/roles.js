@@ -26,6 +26,8 @@ export const BOARD_TOOLS = [
   "board_merge",
   "board_verdict",
   "board_digest",
+  "board_goal_set",
+  "board_goal_amend",
 ];
 
 export const ROLE_TOOLS = {

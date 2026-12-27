@@ -1,6 +1,6 @@
 // Board message tools: attach, post, read, reset.
 import crypto from "node:crypto";
-import { headerFor } from "./context.js";
+import { headerFor, GOAL_MAX_CONSTRAINTS, normalizeConstraints } from "./context.js";
 import {
   ctxBoard,
   join,
@@ -390,6 +390,105 @@ export function boardResetTool(deps) {
         deps.store.writeBoard(root, fresh);
         resetRootCache(root);
         return { content: okJson({ ok: true, revision: 0 }) };
+      });
+    },
+  };
+}
+
+// Goal tools are main-only: resolveRole can call a top-level bound session
+// conductor, so execute re-checks the root identity via senderOf.
+async function goalCaller(deps, context) {
+  const sessionID = (context && context.sessionID) || "";
+  const root = await resolveRoot(deps.ctx, sessionID, deps.store);
+  if (senderOf(root, sessionID) !== "main") return null;
+  return { root };
+}
+
+function goalVersionError(board) {
+  return {
+    content: errJson("Stale goal version: expected " + board.goal.version + ". Call board_read first."),
+    isError: true,
+  };
+}
+
+export function boardGoalSetTool(deps) {
+  return {
+    name: "board_goal_set",
+    description:
+      "Main only: set the board goal headline and capped constraints, incrementing goal.version." +
+      " Pass expected_version to guard against concurrent updates.",
+    input: {
+      type: "object",
+      properties: {
+        headline: { type: "string", description: "Goal headline" },
+        constraints: {
+          type: "array",
+          items: { type: "string" },
+          description: "Up to 12 constraints, each trimmed to <= 200 chars, exact duplicates removed",
+        },
+        expected_version: { type: "number", description: "Expected current goal.version" },
+      },
+      required: ["headline"],
+      additionalProperties: false,
+    },
+    async execute(args, context) {
+      const caller = await goalCaller(deps, context);
+      if (!caller)
+        return { content: errJson("Only the root ('main') session can set the board goal."), isError: true };
+      const headline = String((args && args.headline) == null ? "" : args.headline).trim();
+      if (!headline) return { content: errJson("`headline` is required."), isError: true };
+      const constraints = normalizeConstraints(args && args.constraints);
+      const expected = args && args.expected_version;
+      const { root } = caller;
+      return withStoreLock(deps.store, root, async () => {
+        const board = normalizeBoard(root, deps.store.readBoard(root));
+        if (expected != null && Number(expected) !== board.goal.version) return goalVersionError(board);
+        board.goal = { version: board.goal.version + 1, headline, constraints, updated_at: Date.now() };
+        deps.store.writeBoard(root, board);
+        return { content: okJson({ ok: true, goal: board.goal }) };
+      });
+    },
+  };
+}
+
+export function boardGoalAmendTool(deps) {
+  return {
+    name: "board_goal_amend",
+    description:
+      "Main only: append one capped constraint to the board goal, incrementing goal.version." +
+      " Pass expected_version to guard against concurrent updates.",
+    input: {
+      type: "object",
+      properties: {
+        constraint: { type: "string", description: "One constraint, trimmed to <= 200 chars" },
+        expected_version: { type: "number", description: "Expected current goal.version" },
+      },
+      required: ["constraint"],
+      additionalProperties: false,
+    },
+    async execute(args, context) {
+      const caller = await goalCaller(deps, context);
+      if (!caller)
+        return { content: errJson("Only the root ('main') session can amend the board goal."), isError: true };
+      const parsed = normalizeConstraints([args && args.constraint]);
+      if (!parsed.length) return { content: errJson("`constraint` is required."), isError: true };
+      const constraint = parsed[0];
+      const expected = args && args.expected_version;
+      const { root } = caller;
+      return withStoreLock(deps.store, root, async () => {
+        const board = normalizeBoard(root, deps.store.readBoard(root));
+        if (expected != null && Number(expected) !== board.goal.version) return goalVersionError(board);
+        const constraints = board.goal.constraints.includes(constraint)
+          ? board.goal.constraints
+          : [...board.goal.constraints, constraint].slice(0, GOAL_MAX_CONSTRAINTS);
+        board.goal = {
+          version: board.goal.version + 1,
+          headline: board.goal.headline,
+          constraints,
+          updated_at: Date.now(),
+        };
+        deps.store.writeBoard(root, board);
+        return { content: okJson({ ok: true, goal: board.goal }) };
       });
     },
   };

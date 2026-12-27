@@ -43,13 +43,41 @@ export function newId(seq) {
   return "msg-" + seq + "-" + r;
 }
 
-export function normalizeBoard(board, root) {
-  const b = board && typeof board === "object" ? board : {};
+export const GOAL_MAX_CONSTRAINTS = 12;
+export const GOAL_MAX_CONSTRAINT_CHARS = 200;
+
+export function normalizeConstraints(value) {
+  const out = [];
+  for (const item of Array.isArray(value) ? value : []) {
+    if (typeof item !== "string") continue;
+    const s = item.trim().slice(0, GOAL_MAX_CONSTRAINT_CHARS);
+    if (!s || out.includes(s)) continue;
+    out.push(s);
+    if (out.length >= GOAL_MAX_CONSTRAINTS) break;
+  }
+  return out;
+}
+
+// Takes (root, value); also accepts the legacy (board, root) call order used
+// by existing callers, since a root is a string and a board is an object.
+export function normalizeBoard(root, value) {
+  const legacy = typeof root !== "string" && typeof root !== "number";
+  const input = legacy ? root : value;
+  const r = legacy ? value : root;
+  const b = input && typeof input === "object" ? input : {};
   if (!Array.isArray(b.messages)) b.messages = [];
   if (typeof b.next_seq !== "number" || !Number.isFinite(b.next_seq)) b.next_seq = 1;
   if (!Array.isArray(b.participants)) b.participants = [];
   if (!b.dedupe || typeof b.dedupe !== "object" || Array.isArray(b.dedupe)) b.dedupe = {};
-  b.root = b.root || root;
+  b.root = b.root || r;
+  const g = b.goal && typeof b.goal === "object" && !Array.isArray(b.goal) ? b.goal : {};
+  const version = Number(g.version);
+  b.goal = {
+    version: Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0,
+    headline: typeof g.headline === "string" ? g.headline : "",
+    constraints: normalizeConstraints(g.constraints),
+    updated_at: typeof g.updated_at === "number" && Number.isFinite(g.updated_at) ? g.updated_at : null,
+  };
   return b;
 }
 
