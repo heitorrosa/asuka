@@ -7,6 +7,8 @@ const COLUMNS = [
   { key: "review", label: "Review", statuses: ["review", "waiting", "blocked"] },
 ] as const
 const STAGES = ["ready", "working", "review", "done"]
+const GOAL_ADVISORY =
+  "[board] GOAL SUGGESTED: no expanded goal attached. Call board_goal_set with source_prompt and expanded=true before deployable work."
 
 const DONE_STATUSES = new Set(["done", "failed", "cancelled", "stalled"])
 const COLORS = {
@@ -21,6 +23,7 @@ type Mode = "columns" | "pipeline" | "done"
 
 const state = {
   root: "",
+  goal: null as any,
   tasks: [] as any[],
   messages: [] as any[],
   error: "",
@@ -114,6 +117,7 @@ function infoRows(t: any): [string, string][] {
   return [
     ["id", String(t?.id ?? "")],
     ["status", String(t?.status ?? "")],
+    ["goal", t?.goal_stale === true ? "stale" : ""],
     ["agent", String(t?.agent ?? "")],
     ["attempts", String(t?.attempts ?? "")],
     ["worktree", wtText],
@@ -122,6 +126,33 @@ function infoRows(t: any): [string, string][] {
     ["evidence", listText(t?.evidence)],
     ["last verdict", String(t?.last_verdict ?? "")],
   ].filter(([, v]) => v !== "") as [string, string][]
+}
+
+function staleBadge() {
+  return ui.text("stale", { size: 9, color: "status-warning", weight: "semibold" })
+}
+
+function goalSection() {
+  const g = state.goal
+  if (!g || g.expanded !== true || !(Number(g.version) > 0)) {
+    return ui.row({ px: 10, py: 4, border: "border-weak" }, [
+      ui.text(GOAL_ADVISORY, { size: 10, color: "status-warning", wrap: true }),
+    ])
+  }
+  const version = Math.floor(Number(g.version))
+  const headline = typeof g.headline === "string" && g.headline.trim() ? g.headline : ""
+  const constraints = Array.isArray(g.constraints)
+    ? g.constraints.filter((c: any) => typeof c === "string" && c.trim()).slice(0, 12)
+    : []
+  const lines = [`## Goal (v${version})`]
+  if (headline) lines.push(headline)
+  for (const c of constraints) lines.push(`- ${c}`)
+  return ui.col({ px: 10, py: 6, gap: 2, border: "border-weak" },
+    lines.map((line, i) => ui.text(line, {
+      size: i === 0 ? 10 : 11,
+      color: i === 0 ? "text-weaker" : "text-strong",
+      wrap: true,
+    })))
 }
 
 function taskCard(view: any, t: any) {
@@ -143,6 +174,7 @@ function taskCard(view: any, t: any) {
       ui.row({ gap: 6, align: "center" }, [
         ui.text(glyphOf(t), { size: 11, color: statusColor(status) }),
         ui.text(title, { size: 12, weight: "medium", color: "text-strong", truncate: true, grow: 1 }),
+        ...(t?.goal_stale === true ? [staleBadge()] : []),
         ui.text("{1}", shortId(t?.id), { size: 10, color: "text-weaker", mono: true }),
       ]),
       ui.row({ gap: 6 }, [
@@ -194,6 +226,7 @@ function pipeline(view: any) {
           ui.row({ gap: 6, grow: 2, align: "center" }, [
             ui.text(glyphOf(t), { size: 11, color: current }),
             ui.text(String(t?.title ?? t?.id ?? ""), { size: 11, color: "text-strong", truncate: true }),
+            ...(t?.goal_stale === true ? [staleBadge()] : []),
           ]),
           ui.text(String(t?.agent ?? ""), { size: 10, color: "text-weak", grow: 1, truncate: true }),
           ui.row({ gap: 4, grow: 1, align: "center" }, [
@@ -245,6 +278,7 @@ function doneView(view: any) {
         [
           ui.text(glyphOf(t), { size: 11, color: statusColor(String(t?.status ?? "")) }),
           ui.text(String(t?.title ?? t?.id ?? ""), { size: 11, color: "text-strong", grow: 1, truncate: true }),
+          ...(t?.goal_stale === true ? [staleBadge()] : []),
           ui.text(String(t?.status ?? ""), { size: 10, color: "text-weak" }),
           ui.text(fmtTime(t?.ended_at ?? t?.updated_at), { size: 10, color: "text-weaker" }),
         ],
@@ -404,6 +438,7 @@ export function installBoardPanel(ctx: any) {
       const data = res.json ?? {}
       set({
         root: String(data.root ?? ""),
+        goal: data.goal ?? null,
         tasks: Array.isArray(data.tasks) ? data.tasks : [],
         messages: Array.isArray(data.messages) ? data.messages : [],
         error: "",
@@ -456,6 +491,7 @@ export function installBoardPanel(ctx: any) {
               }),
             }),
           ]),
+          goalSection(),
           state.error ? ui.text(state.error, { size: 10, color: "status-danger", px: 10, py: 4 }) : ui.spacer({ h: 0 }),
           ui.col({ grow: 1, scrollY: true }, [
             state.mode === "columns"
