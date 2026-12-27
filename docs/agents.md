@@ -13,9 +13,9 @@ Definition: `agents/asuka.md`.
 
 `asuka` is the prime agent (`default_agent` in `opencode.json`). Its job is to plan, create tasks and briefs, run planner swarms, dispatch workers by header, verify envelopes, post verdicts, integrate and report once. It never edits code and never merges.
 
-Read-only is enforced by permission, not by habit (`agents/asuka.md:9-35`): `edit`, `write`, `patch`, `shell`, `webfetch` and `websearch` are denied; reading tools, `subagent`, every board tool and `read_shell` are allowed. `read_shell` is therefore the router's only command path, and it is an allowlisted read-only shell (see `docs/architecture.md`). Workers hold the write permissions; the router does not.
+Read-only is enforced by permission, not by habit (`agents/asuka.md:9-35`): `edit`, `write`, `patch` and `shell` are denied, while `webfetch` and `websearch` are allowed globally (`opencode.json:35-46`) and in the router's frontmatter (`agents/asuka.md:34-35`); reading tools, `subagent`, every board tool and `read_shell` are allowed. `read_shell` is therefore the router's only command path, and it is an allowlisted read-only shell (see `docs/architecture.md`). Workers hold the write permissions; the router does not.
 
-The router's fixed routing policy (`agents/asuka.md:386-396`):
+The router's fixed routing policy ("Delegation routing" in `agents/asuka.md`):
 
 | Work | Agent |
 | --- | --- |
@@ -27,7 +27,7 @@ The router's fixed routing policy (`agents/asuka.md:386-396`):
 | Fast file lookup and codebase search | `explore` (built-in) |
 | Anything without a specialist | `general` (built-in) |
 
-Every delegation is a board task first (`agents/asuka.md:402`):
+Every delegation is a board task first ("Delegation routing" in `agents/asuka.md`):
 
 ```
 subagent(agent="worker|planner|reviewer|...", description="<task title>", prompt="[<header>]\n...")
@@ -41,20 +41,20 @@ Definition: `agents/planner.md`.
 
 Read-only planner for exactly one board task. It inspects only the slice named in the brief and answers one question. Allowed: `read`, `glob`, `grep`, `list`, `read_shell`, `external_directory`, and the board read/post tools. Denied: `edit`, `write`, `patch`, `shell`, `subagent`, web tools, `session_*`.
 
-Its output (`agents/planner.md:53-63`) is one RESULT to ALL, at most 600 words, with fixed sections: Facts (`path:line`), Interfaces, Constraints, Risks, Unknowns, Novelty, and a Proposed split of 2-5 tasks. It never edits and never widens its question.
+Its output is one RESULT to ALL, at most 600 words, with fixed sections: Facts (`path:line`), Interfaces, Constraints, Risks, Unknowns, and a Proposed split of 2-5 tasks. It never edits and never widens its question.
 
 ## worker
 
 Definition: `agents/worker.md`.
 
-The implementation lane. It gets `edit` and `shell` (plus reads and `external_directory`), and loses `subagent`, web tools and `session_*`. It works inside exactly one worktree, for exactly one board task, and returns a 300-word envelope:
+The implementation lane. It gets `edit` and `shell` (plus reads and `external_directory`), and loses `subagent`, web tools and `session_*`. It works inside exactly one worktree, for exactly one board task, posts STATUS every 2 tool calls or 2 minutes, commits inside the worktree, and returns one 300-word envelope to ALL:
 
 ```
 Status: Success | Failure | Conditional
 Mutations: paths and what changed
-Novelty: NOVELTY line, sources, fetch date, or n/a
-Edge-Cases: unresolved items, warnings, limits
-Deliverables: test command, pass/fail counts, key outputs
+Verification: exact command and its output/counts
+Risks: unresolved items, warnings, limits
+Open questions: blockers or decisions needed
 ```
 
 The worker never creates boards or tasks, never spawns subagents, never merges.
@@ -65,13 +65,13 @@ Definition: `agents/reviewer.md`.
 
 The cold verifier: read-only, in a distinct task and session from the work it reviews. Allowed: `read`, `glob`, `grep`, `list`, and `board_attach` / `board_task_attach` / `board_post` / `board_read`. Everything that mutates is denied, including `shell` and `external_directory`.
 
-It takes the reviewer seat on attach (`role: "reviewer"`), pins `reviewed_head`, re-derives the result independently, checks the gate, novelty and persistence, and returns `PASS` / `CONDITIONAL` / `FAIL`. Only `PASS` writes the exact line `APPROVED`. A review RESULT starts with `REVIEWER DONE <R> for <T>`.
+It takes the reviewer seat on attach (`role: "reviewer"`), checks the worker's output against the brief and acceptance evidence under the review gate (`plugins/board/src/gates/review-gate.js`), and returns a structured read-only envelope starting with `REVIEWER DONE <R> for <T>`. It never edits, never delegates and never reviews its own reviewer.
 
 ## researcher
 
 Definition: `agents/researcher.md`.
 
-Read-only knowledge worker for one board task. It is the only agent with `webfetch` and `websearch` allowed, and it may use `shell` for read-only commands. It researches multi-round across web and code sources (maximum 5 search rounds before returning Partial), cites every finding with a fetch date, and returns an envelope with Sources, Findings, Leads, Confidence, Unresolved. It never writes files, never appends targets, never delegates.
+Read-only knowledge worker for one board task. Web access is allowed globally (`opencode.json:35-46`) and in its frontmatter (`agents/researcher.md:13-14`); planner and worker frontmatters set web tools to deny, and the reviewer frontmatter omits web entries (`agents/reviewer.md:7-22`). It may use `shell` for read-only commands, researches multi-round across web and code sources (maximum 5 search rounds before returning Partial), cites every finding with a fetch date, and returns an envelope with Sources, Findings, Leads, Confidence, Unresolved. It never writes files, never delegates.
 
 ## The header and `board_task_attach` protocol
 
@@ -81,7 +81,7 @@ Every dispatched specialist starts with a header line:
 [<task-id>;<worktree-id>]
 ```
 
-That header is identity. It is the first line of the prompt, the key for admission, auto-attach, board posts and metrics, and it is stable across retries (`agents/asuka.md:266`).
+That header is identity. It is the first line of the prompt, the key for admission, auto-attach, board posts and metrics, and it is stable across retries.
 
 The first tool call of every specialist is:
 
