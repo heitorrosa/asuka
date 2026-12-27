@@ -85,6 +85,8 @@ export function liveWorktreeSiblings(state, task) {
   return out;
 }
 
+// Active statuses that can be invalidated by a board goal change.
+export const ACTIVE_STATUSES = new Set(["queued", "ready", "dispatching", "running", "review"]);
 export const SLOT_STATUSES = new Set(["dispatching", "running"]);
 // A child in any of these states still has work in flight and must keep its
 // parent out of review.
@@ -204,6 +206,24 @@ export function doneDeps(state, deps) {
     const dep = state.tasks[id];
     return Boolean(dep) && dep.status === "done";
   });
+}
+
+// A task stamped under an older board goal version is stale until re-stamped.
+export function goalStale(task, state) {
+  if (!task || !ACTIVE_STATUSES.has(task.status)) return false;
+  const goalVersion = Number(state && state.goal && state.goal.version) || 0;
+  return (Number(task.goal_version) || 0) < goalVersion;
+}
+
+// Lower effective priority sorts first; tasks waiting 60s gain 1 band and
+// cannot starve, floored at -1.
+export function effectivePriority(task, now = Date.now) {
+  const at = typeof now === "function" ? now() : Number(now) || Date.now();
+  const raw = Number(task && task.priority);
+  const base = Number.isFinite(raw) ? raw : 1;
+  const created = Number(task && task.created_at);
+  const stamp = Number.isFinite(created) ? created : at;
+  return Math.max(-1, base - Math.floor((at - stamp) / 60_000));
 }
 
 /**
