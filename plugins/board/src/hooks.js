@@ -11,6 +11,7 @@ import { parseHeader } from "./ids.js";
 import { loadAdmission } from "./admission/index.js";
 import { readBind, writeBind, resetRootCache, sanitizeRoot, normalizeBoard } from "./tools/context.js";
 import { STATUS_NUDGE_TEXT } from "./gates/status-gate.js";
+import { goalNudgeText } from "./gates/goal-nudge.js";
 import { pendingReviewsFor } from "./gates/review-policy.js";
 import { createRoleGate } from "./roles.js";
 import { pendingSummary } from "./scheduler.js";
@@ -835,6 +836,20 @@ export async function registerHooks(ctx, deps) {
       }
     } catch (e) {
       log("status gate.afterTool failed", String((e && e.message) || e));
+    }
+    try {
+      const sessionID = String((event && event.sessionID) || "");
+      const root = sessionID ? rootFor(sessionID) : null;
+      const goal = root ? normalizeBoard(root, store.readBoard(root)).goal : null;
+      const line = goalNudgeText({
+        goal,
+        tool: event && event.tool,
+        input: event && event.input,
+        status: event && event.status,
+      });
+      if (line) bufferFooter(event.sessionID, line);
+    } catch (e) {
+      log("goal nudge failed", String((e && e.message) || e));
     }
   });
 
