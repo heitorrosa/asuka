@@ -69,8 +69,6 @@ export function worktreePermissions(directory, mode = "git", files = [], opts = 
     { action: "read", resource: "*", effect: "allow" },
     { action: "glob", resource: "*", effect: "allow" },
     { action: "grep", resource: "*", effect: "allow" },
-    { action: "webfetch", resource: "*", effect: "deny" },
-    { action: "websearch", resource: "*", effect: "deny" },
   ];
 
   if (mode === "read") {

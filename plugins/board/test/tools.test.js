@@ -23,6 +23,15 @@ test("worktreePermissions has no blanket edit/write/patch deny", () => {
   assert.ok(direct.some((r) => r.action === "edit" && r.resource === "/repo/src/a.js" && r.effect === "allow"));
   const subDefault = worktreePermissions("/repo", "git", []).find((r) => r.action === "subagent");
   assert.equal(subDefault, undefined, "no board-level subagent rule; agent permissions decide");
+  for (const mode of ["git", "direct", "shadow", "read"]) {
+    for (const action of ["webfetch", "websearch"]) {
+      assert.equal(
+        worktreePermissions("/repo", mode, []).find((r) => r.action === action),
+        undefined,
+        `${mode}: no board-level ${action} rule; agent permissions decide`,
+      );
+    }
+  }
 });
 
 test("board_task_create persists brief_text and rejects absolute/traversal briefs", async () => {
