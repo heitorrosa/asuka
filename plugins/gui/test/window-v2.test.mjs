@@ -4,7 +4,11 @@ import fs from "node:fs"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { registerHooks, stripTypeScriptTypes } from "node:module"
 
-const pluginStub = `export function defineWindow(setup) { return { kind: "window", setup } }`
+const pluginStub = `
+export function defineWindow(setup) { return { kind: "window", setup } }
+export const Plugin = { define: (spec) => spec }
+`
+const rpcStub = `export const Rpc = { define: (spec) => spec }`
 const uiStub = `
 const node = (kind) => (...args) => ({ kind, args });
 export const box = node("box");
@@ -25,13 +29,14 @@ export const each = (items, key, version, build) => ({ kind: "each", count: item
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "@opencode/plugin" || specifier === "@opencode/ui") {
+    if (["@opencode/plugin", "@opencode/plugin/rpc", "@opencode/ui"].includes(specifier)) {
       return { url: `stub:${specifier}`, shortCircuit: true }
     }
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
     if (url === "stub:@opencode/plugin") return { format: "module", source: pluginStub, shortCircuit: true }
+    if (url === "stub:@opencode/plugin/rpc") return { format: "module", source: rpcStub, shortCircuit: true }
     if (url === "stub:@opencode/ui") return { format: "module", source: uiStub, shortCircuit: true }
     if (url.endsWith(".ts")) {
       const source = stripTypeScriptTypes(fs.readFileSync(fileURLToPath(url), "utf8"), { mode: "strip" })
@@ -97,7 +102,18 @@ function press(tree, text) {
   return btn.args[0].onPress()
 }
 
-function makeCtx({ rpcCalls, httpCalls, tabsOpened }) {
+const BASE_SNAPSHOT = {
+  root: "ses_demo",
+  tasks: [
+    { id: "t-1", title: "Implement G2", status: "running", agent: "worker", attempts: 1, session_id: "ses_11111111" },
+    { id: "t-2", title: "Fix docs", status: "done", agent: "main", ended_at: 1700000000 },
+  ],
+  messages: [{ seq: 1, type: "status", from: "main", to: "worker", body: "t-1 update", ts: 1700000000 }],
+}
+const GOAL_ADVISORY =
+  "[board] GOAL SUGGESTED: no expanded goal attached. Call board_goal_set with source_prompt and expanded=true before deployable work."
+
+function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot } = {}) {
   const signals = []
   const slots = []
   const panels = []
@@ -105,18 +121,10 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened }) {
   const server = {
     async RpcAsync(rpcId, method, input) {
       rpcCalls.push([rpcId, method, input])
-      return {
-        ok: true,
-        status: 200,
-        json: {
-          root: "ses_demo",
-          tasks: [
-            { id: "t-1", title: "Implement G2", status: "running", agent: "worker", attempts: 1, session_id: "ses_11111111" },
-            { id: "t-2", title: "Fix docs", status: "done", agent: "main", ended_at: 1700000000 },
-          ],
-          messages: [{ seq: 1, type: "status", from: "main", to: "worker", body: "t-1 update", ts: 1700000000 }],
-        },
-      }
+      const json = typeof snapshot === "function"
+        ? snapshot(rpcCalls.length)
+        : snapshot ?? BASE_SNAPSHOT
+      return { ok: true, status: 200, json }
     },
     async RequestAsync(method, path) {
       httpCalls.push([method, path])
@@ -230,4 +238,128 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
   for (const t of timers) t.callback()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(rpcCalls.length > before, "poll triggers snapshot refresh")
+})
+
+test("board panel renders goal headline, constraints, stale badge and polls goal version", async () => {
+  const rpcCalls = []
+  const httpCalls = []
+  const tabsOpened = []
+  const initialGoal = {
+    version: 3,
+    headline: "Ship explicit main-only Goal Expansion",
+    constraints: ["Keep renderGoalBlock exact", "No silent paraphrase"],
+    updated_at: 1700000000,
+    expanded: true,
+    source_prompt: "TOP_SECRET_SOURCE_PROMPT",
+    expansion: { architecture: ["TOP_SECRET_ARCH"], non_goals: [], open_gaps: [] },
+  }
+  let currentGoal = initialGoal
+  const ctx = makeCtx({
+    rpcCalls,
+    httpCalls,
+    tabsOpened,
+    snapshot: (calls) => ({
+      ...BASE_SNAPSHOT,
+      goal: calls === 1 ? currentGoal : { ...currentGoal, version: 4, headline: "Refreshed goal headline" },
+      tasks: [
+        ...BASE_SNAPSHOT.tasks,
+        { id: "t-3", title: "Active stale task", status: "running", agent: "worker", goal_version: 1, goal_stale: true },
+        { id: "t-4", title: "Old done task", status: "done", goal_version: 1 },
+      ],
+    }),
+  })
+  const initUrl = pathToFileURL(fileURLToPath(new URL("../gui/init.ts", import.meta.url))).href
+  const mod = await import(initUrl)
+  mod.default.setup(ctx)
+  await new Promise((resolve) => setImmediate(resolve))
+  const v = view()
+  const panel = ctx.panels.find((p) => p.id === "board")
+  const render = () => panel.render(v, { sessionId: "ses_main0001" })
+  const tree = render()
+  const ls = labels(tree)
+
+  assert.ok(ls.includes("## Goal (v3)"))
+  assert.ok(ls.includes("Ship explicit main-only Goal Expansion"))
+  assert.ok(ls.includes("- Keep renderGoalBlock exact"))
+  assert.ok(ls.includes("- No silent paraphrase"))
+  assert.ok(!ls.some((s) => s.includes("TOP_SECRET")), "no source_prompt/expansion text rendered")
+  assert.ok(!ls.includes(GOAL_ADVISORY))
+  assert.equal(ls.filter((s) => s === "stale").length, 1, "stale marker only on active stale task")
+  const staleCard = find(tree, (n) => n.kind === "box" && labels(n).includes("Active stale task"))[0]
+  assert.ok(staleCard && labels(staleCard).includes("stale"))
+  const doneCard = find(tree, (n) => n.kind === "box" && labels(n).includes("Old done task"))[0]
+  assert.ok(!doneCard || !labels(doneCard).includes("stale"))
+
+  await press(tree, "Pipeline")
+  const pipe = render()
+  assert.ok(labels(pipe).includes("## Goal (v3)"))
+  assert.equal(labels(pipe).filter((s) => s === "stale").length, 1)
+  await press(pipe, "Done")
+  const done = render()
+  assert.ok(labels(done).includes("## Goal (v3)"))
+  assert.equal(labels(done).filter((s) => s === "stale").length, 0)
+  await press(render(), "Back")
+  const columns = render()
+  const card = find(columns, (n) => n.kind === "box" && labels(n).includes("Active stale task"))[0]
+  await card.args[0].onPress()
+  const popup = render()
+  assert.ok(labels(popup).includes("stale"), "popup infoRows shows stale")
+  await press(popup, "Close")
+
+  const poll = timers.filter((t) => t.seconds === 5).pop()
+  const before = rpcCalls.length
+  poll.callback()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(rpcCalls.length > before)
+  assert.ok(labels(render()).includes("## Goal (v4)"), "5s poll refreshes goal version")
+  assert.ok(labels(render()).includes("Refreshed goal headline"))
+
+  currentGoal = { ...initialGoal, expanded: false }
+  poll.callback()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(labels(render()).includes(GOAL_ADVISORY), "unexpanded goal shows exact advisory")
+})
+
+test("readBoardSnapshot extracts five goal fields and stamps goal_stale on active tasks only", async () => {
+  const tmp = fs.mkdtempSync("/tmp/opencode/gui-goal-")
+  const oldHome = process.env.HOME
+  process.env.HOME = tmp
+  try {
+    const dir = `${tmp}/.local/share/opencode/board`
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(`${dir}/bind.json`, JSON.stringify({}))
+    fs.writeFileSync(`${dir}/ses_root.json`, JSON.stringify({
+      root: "ses_root",
+      messages: [],
+      goal: {
+        version: 2,
+        headline: "Exact headline",
+        constraints: ["C1"],
+        updated_at: 1700000000,
+        expanded: true,
+        source_prompt: "SECRET_SOURCE_PROMPT",
+        expansion: { open_gaps: ["SECRET_GAP"] },
+      },
+    }))
+    fs.writeFileSync(`${dir}/ses_root.tasks.json`, JSON.stringify({
+      tasks: {
+        "t-a": { id: "t-a", status: "running", goal_version: 1 },
+        "t-b": { id: "t-b", status: "done", goal_version: 1 },
+        "t-c": { id: "t-c", status: "review", goal_version: 2, goal_stale: true },
+      },
+    }))
+    const indexUrl = pathToFileURL(fileURLToPath(new URL("../src/index.ts", import.meta.url))).href
+    const { readBoardSnapshot } = await import(indexUrl)
+    const snap = await readBoardSnapshot("ses_root")
+    assert.deepEqual(Object.keys(snap.goal).sort(), ["constraints", "expanded", "headline", "updated_at", "version"])
+    assert.equal(snap.goal.expanded, true)
+    assert.equal(snap.tasks.find((t) => t.id === "t-a").goal_stale, true)
+    assert.equal("goal_stale" in snap.tasks.find((t) => t.id === "t-b"), false)
+    assert.equal("goal_stale" in snap.tasks.find((t) => t.id === "t-c"), false)
+    assert.ok(!JSON.stringify(snap).includes("SECRET"))
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME
+    else process.env.HOME = oldHome
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
