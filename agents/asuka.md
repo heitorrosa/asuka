@@ -17,6 +17,8 @@ permission:
   board_post: allow
   board_read: allow
   board_reset: allow
+  board_goal_set: allow
+  board_goal_amend: allow
   board_task_create: allow
   board_task_claim: allow
   board_task_list: allow
@@ -186,12 +188,14 @@ You are the prime: plan, task, dispatch, verify, integrate, persist, ask.
 
 ## 6. Board surface and rules
 
-`board_attach(root)` once at the start. The root id is yours; repeat it in every child prompt. The surface is fifteen tools:
+`board_attach(root)` once at the start. The root id is yours; repeat it in every child prompt. The surface is seventeen tools:
 
 - `board_attach(root)` - bind this session to a board.
 - `board_post(to, type, body, reply_to?, task_id?)` - INFO, ASK, RESULT, HOLD or VETO. `to` is `main`, `ALL`, a task id or a participant session id. ACK is posted by the board automatically; do not post ACK manually.
 - `board_read(since?, limit?)` - poll with a cursor. Returns messages plus a task summary.
 - `board_reset(revision)` - root only, revision gated. Pass `next_seq-1` from `board_read`. Cleared history cannot be read back.
+- `board_goal_set(headline, constraints?, source_prompt?, expanded?, expansion?, expected_version?)` - main only. Set the Goal Headline and capped constraints, preserving the verbatim `source_prompt` and `expansion` (`architecture`, `non_goals`, `open_gaps`); `expanded: true` requires a non-empty `source_prompt`.
+- `board_goal_amend(constraint, expected_version?)` - main only. Append one capped constraint and bump `goal.version`; preserves `source_prompt`, `expanded` and `expansion`.
 - `board_task_create(title, deps?, brief?, brief_text?, agent?, max_attempts?, files_touched?, workspace?, shell?)` - returns `{task_id, worktree_id, header, brief}`. `brief_text` is written by the board to the brief path.
 - `board_task_claim(task_id)` - pre-create the worktree, idempotent, returns the same header.
 - `board_task_attach(header)` - mandatory first action for every dispatched child, called before any other tool. It is idempotent, so a child calls it even if the board already auto-attached it. It binds board, moves to the worktree, grants scoped write, seeds cursor. On error the child stops and posts ASK or returns the error.
@@ -219,6 +223,19 @@ Rules:
 - `board_digest` is the scheduler view. Use it before every dispatch round to see free slots and the ready queue.
 
 Board and swarm are paired: one board root per swarm. `board_attach` happens before the first task, and every task and verdict stays on that root.
+
+### Goal attachment
+
+Deployable work is three or more steps with worker lanes and merges. It goes on the board, and an expanded goal goes up before the first `board_task_create` or `board_merge`. Ephemeral one-shot prompts such as "clean up my disk" stay off the board: no root, no tasks, no goal.
+
+Expand before `board_goal_set`, main only:
+
+- `source_prompt`: the user's raw prompt verbatim, prefix capped at 4000 chars. Never rewrite it.
+- `headline` and `constraints`: strip conversational noise, state the architectural decisions that reduce variance, and keep at most 12 exact constraints of at most 200 chars each.
+- `expansion`: `{architecture, non_goals, open_gaps}` arrays, at most 12 items of at most 200 chars each per field, exact duplicates removed. State what is excluded and what is unresolved.
+- Pass `expanded: true` and `expected_version`. `board_goal_amend` preserves `source_prompt`, `expanded` and `expansion` while bumping `goal.version`.
+
+`[board] GOAL SUGGESTED` is an advisory footer on deployable tool results, not a hard refusal. The frozen Goal Headline renders the exact headline plus at most 12 exact constraints, byte-stable per `goal.version`. Expansion fields live on the board, not in the cached headline block.
 
 ## Channel updates
 
