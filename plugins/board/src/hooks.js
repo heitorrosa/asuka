@@ -9,7 +9,7 @@ const resultMod = await import(new URL("./admission/result.js?rev=" + Date.now()
 const { extractSessionId, completedResult } = resultMod;
 import { parseHeader } from "./ids.js";
 import { loadAdmission } from "./admission/index.js";
-import { readBind, writeBind, resetRootCache, sanitizeRoot } from "./tools/context.js";
+import { readBind, writeBind, resetRootCache, sanitizeRoot, normalizeBoard } from "./tools/context.js";
 import { STATUS_NUDGE_TEXT } from "./gates/status-gate.js";
 import { pendingReviewsFor } from "./gates/review-policy.js";
 import { createRoleGate } from "./roles.js";
@@ -22,6 +22,7 @@ const NOTICE_TEXT =
 
 const UNREAD_SHOW = 5;
 const UNREAD_CHARS = 200;
+const GOAL_CACHE_MAX = 64;
 
 function oneLine(text, max) {
   const s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
@@ -322,6 +323,28 @@ export async function registerHooks(ctx, deps) {
     const root = config.root || resolveRootSync(String(sessionID || ""), store);
     if (root) knownRoots.add(root);
     return root;
+  };
+
+  // root -> { version, text }: freeze the rendered goal text per (root,
+  // goal.version) so repeated renders push byte-identical system prefix.
+  const goalBlocks = new Map();
+  const frozenGoalText = (root) => {
+    let board;
+    try {
+      board = normalizeBoard(root, store.readBoard(root));
+    } catch {
+      return ""; // fail open
+    }
+    const goal = board && board.goal;
+    if (!goal) return "";
+    const version = Number(goal.version);
+    const v = Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0;
+    const cached = goalBlocks.get(root);
+    if (cached && cached.version === v) return cached.text;
+    const text = digest.renderGoalBlock(goal);
+    goalBlocks.set(root, { version: v, text });
+    if (goalBlocks.size > GOAL_CACHE_MAX) goalBlocks.delete(goalBlocks.keys().next().value);
+    return text;
   };
 
   // A nested child has no bind of its own, so a dispatch from it would otherwise
@@ -847,6 +870,10 @@ export async function registerHooks(ctx, deps) {
       const text = snapshot ? digest.renderBoardBlock(snapshot) : "";
       if (text && event && Array.isArray(event.system))
         event.system.push({ type: "text", text });
+      // Separate frozen goal headline, byte-stable per (root, goal.version).
+      const goalText = frozenGoalText(root);
+      if (goalText && event && Array.isArray(event.system))
+        event.system.push({ type: "text", text: goalText });
       // Buffered footer lines ride the same channel, after the board block.
       flushFooters(sessionID, event && event.system);
     } catch {

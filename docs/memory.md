@@ -2,7 +2,7 @@
 
 Durable knowledge lives in the memo server, not in prompt files and not in the transcript. One memo container owns the SQLite database; it is the single writer, and every read and write goes over the MCP endpoint (`agents/asuka.md:68-70`). The local `opencode-memo` plugin is thin glue over that endpoint and never opens `memo.db` itself (`plugins/opencode-memo/README.md:1-4`).
 
-Memo is not declared in `opencode.json` under `mcp.servers` (`opencode.json:50-65` lists only three remote servers). The plugin's own config sets `MEMO_ENDPOINT` (default `http://localhost:8000/mcp`) and `MEMO_TOKEN` (`plugins/opencode-memo/index.js:32-35`, `plugins/opencode-memo/README.md:6-14`).
+Memo is not declared in `opencode.json` under `mcp.servers` (`opencode.json:50-65` lists only three remote servers). The plugin's own config sets `MEMO_ENDPOINT` (default `http://localhost:8000/mcp`) and `MEMO_TOKEN` (`plugins/opencode-memo/plugin.js:32-35`, `plugins/opencode-memo/README.md:6-14`).
 
 ## Memory layers
 
@@ -28,7 +28,7 @@ Rules: search first, save only what is durable, one writer (never edit the datab
 
 ## What the plugin does
 
-`plugins/opencode-memo` registers five things (`plugins/opencode-memo/index.js:72-124`):
+`plugins/opencode-memo` registers five things (`plugins/opencode-memo/plugin.js:39-126`):
 
 - **Tool transform**: registers the harness-side `skill_create` tool, which writes `SKILL.md` locally and then pushes it to memo.
 - **Context hook**: injects a frozen orientation block, byte-stable per session and re-pushed on every render so it survives compaction, plus any queued reminders.
@@ -37,6 +37,10 @@ Rules: search first, save only what is durable, one writer (never edit the datab
 - **`execute.after`**: on a `**/SKILL.md` write or a native `skill_create` / `skill_update` event, pushes the skill with `skill_put`.
 
 Single truth direction: when a file and a row disagree, the hook overwrites the file, never the row (`plugins/opencode-memo/README.md:30-34`). Memory failure never fails a session: a down server, bad token or expired tunnel produces a warning and a stale view.
+
+## Frozen Goal Headline
+
+The board plugin has a second, separate synchronous context hook (`plugins/board/src/hooks.js`) that pushes a frozen `## Goal (v<version>)` system text item right after the identity-only `<board>` block. Its text comes from `renderGoalBlock(goal)` (`plugins/board/src/digest.js`), which renders `board.goal = { version, headline, constraints, updated_at }` from `<root>.json` as the exact headline plus up to 12 exact `- <constraint>` lines, with no paraphrasing. `renderBoardBlock` stays <=1024 bytes and identity-only; the goal block is cached per `(root, goal.version)` in a bounded Map (cap 64), so repeated renders and goal-amendment-free steps push byte-identical text and preserve the prompt cache. An empty goal pushes nothing, and board read errors fail open. Only `main` can change the goal, via `board_goal_set` / `board_goal_amend` (`plugins/board/src/tools/board.js`).
 
 ## How agents use it
 
