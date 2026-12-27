@@ -45,6 +45,9 @@ export function newId(seq) {
 
 export const GOAL_MAX_CONSTRAINTS = 12;
 export const GOAL_MAX_CONSTRAINT_CHARS = 200;
+export const GOAL_MAX_SOURCE_PROMPT_CHARS = 4000;
+export const GOAL_MAX_EXPANSION_ITEMS = 12;
+export const GOAL_MAX_EXPANSION_CHARS = 200;
 
 export function normalizeConstraints(value) {
   const out = [];
@@ -54,6 +57,23 @@ export function normalizeConstraints(value) {
     if (!s || out.includes(s)) continue;
     out.push(s);
     if (out.length >= GOAL_MAX_CONSTRAINTS) break;
+  }
+  return out;
+}
+
+export function normalizeGoalExpansion(value) {
+  const src = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const out = {};
+  for (const key of ["architecture", "non_goals", "open_gaps"]) {
+    const items = [];
+    for (const item of Array.isArray(src[key]) ? src[key] : []) {
+      if (typeof item !== "string") continue;
+      const s = item.trim().slice(0, GOAL_MAX_EXPANSION_CHARS);
+      if (!s || items.includes(s)) continue;
+      items.push(s);
+      if (items.length >= GOAL_MAX_EXPANSION_ITEMS) break;
+    }
+    out[key] = items;
   }
   return out;
 }
@@ -77,6 +97,9 @@ export function normalizeBoard(root, value) {
     headline: typeof g.headline === "string" ? g.headline : "",
     constraints: normalizeConstraints(g.constraints),
     updated_at: typeof g.updated_at === "number" && Number.isFinite(g.updated_at) ? g.updated_at : null,
+    source_prompt: typeof g.source_prompt === "string" ? g.source_prompt.slice(0, GOAL_MAX_SOURCE_PROMPT_CHARS) : "",
+    expanded: g.expanded === true,
+    expansion: normalizeGoalExpansion(g.expansion),
   };
   return b;
 }

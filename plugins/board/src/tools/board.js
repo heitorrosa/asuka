@@ -1,6 +1,12 @@
 // Board message tools: attach, post, read, reset.
 import crypto from "node:crypto";
-import { headerFor, GOAL_MAX_CONSTRAINTS, normalizeConstraints } from "./context.js";
+import {
+  headerFor,
+  GOAL_MAX_CONSTRAINTS,
+  GOAL_MAX_SOURCE_PROMPT_CHARS,
+  normalizeConstraints,
+  normalizeGoalExpansion,
+} from "./context.js";
 import {
   ctxBoard,
   join,
@@ -415,8 +421,8 @@ export function boardGoalSetTool(deps) {
   return {
     name: "board_goal_set",
     description:
-      "Main only: set the board goal headline and capped constraints, incrementing goal.version." +
-      " Pass expected_version to guard against concurrent updates.",
+      "Main only: set the board goal headline, capped constraints, and optional main-only goal expansion fields," +
+      " incrementing goal.version. Pass expected_version to guard against concurrent updates.",
     input: {
       type: "object",
       properties: {
@@ -425,6 +431,23 @@ export function boardGoalSetTool(deps) {
           type: "array",
           items: { type: "string" },
           description: "Up to 12 constraints, each trimmed to <= 200 chars, exact duplicates removed",
+        },
+        source_prompt: {
+          type: "string",
+          description: "Verbatim source prompt prefix, capped at 4000 chars without rewriting",
+        },
+        expanded: {
+          type: "boolean",
+          description: "Whether goal expansion was performed; true requires a non-empty source_prompt",
+        },
+        expansion: {
+          type: "object",
+          properties: {
+            architecture: { type: "array", items: { type: "string" } },
+            non_goals: { type: "array", items: { type: "string" } },
+            open_gaps: { type: "array", items: { type: "string" } },
+          },
+          additionalProperties: false,
         },
         expected_version: { type: "number", description: "Expected current goal.version" },
       },
@@ -438,12 +461,28 @@ export function boardGoalSetTool(deps) {
       const headline = String((args && args.headline) == null ? "" : args.headline).trim();
       if (!headline) return { content: errJson("`headline` is required."), isError: true };
       const constraints = normalizeConstraints(args && args.constraints);
+      const source_prompt =
+        typeof (args && args.source_prompt) === "string"
+          ? args.source_prompt.slice(0, GOAL_MAX_SOURCE_PROMPT_CHARS)
+          : "";
+      const expanded = !!(args && args.expanded === true);
+      if (expanded && !source_prompt.trim())
+        return { content: errJson("`source_prompt` is required when `expanded` is true."), isError: true };
+      const expansion = normalizeGoalExpansion(args && args.expansion);
       const expected = args && args.expected_version;
       const { root } = caller;
       return withStoreLock(deps.store, root, async () => {
         const board = normalizeBoard(root, deps.store.readBoard(root));
         if (expected != null && Number(expected) !== board.goal.version) return goalVersionError(board);
-        board.goal = { version: board.goal.version + 1, headline, constraints, updated_at: Date.now() };
+        board.goal = {
+          version: board.goal.version + 1,
+          headline,
+          constraints,
+          updated_at: Date.now(),
+          source_prompt,
+          expanded,
+          expansion,
+        };
         deps.store.writeBoard(root, board);
         return { content: okJson({ ok: true, goal: board.goal }) };
       });
@@ -482,8 +521,8 @@ export function boardGoalAmendTool(deps) {
           ? board.goal.constraints
           : [...board.goal.constraints, constraint].slice(0, GOAL_MAX_CONSTRAINTS);
         board.goal = {
+          ...board.goal,
           version: board.goal.version + 1,
-          headline: board.goal.headline,
           constraints,
           updated_at: Date.now(),
         };
