@@ -10,7 +10,7 @@ OpenCode host
 ├── agents/                                asuka (router) + subagents
 ├── plugins/
 │   ├── board/                             coordination layer (board, tasks, worktrees, gates)
-│   ├── gui/                               read-only Board panel for OpenCode Desktop
+│   ├── gui/                               V2 plugin.toml GUI board panel (read-only)
 │   ├── opencode-memo/                     memo glue (memory and skills)
 │   ├── read-shell/                        read_shell, the router's only command path
 │   ├── reload/                            reload tool, 30 s restart cooldown lock
@@ -100,7 +100,7 @@ Memo is a separate local plugin MCP (`plugins/opencode-memo/index.js:32-35`, def
 | Plugin | What it does |
 | --- | --- |
 | `board` | coordination: messages, tasks, worktrees, gates, liveness, digest |
-| `gui` | experimental read-only Board panel in the OpenCode Desktop side region |
+| `gui` | V2 `plugin.toml` GUI board panel and cache status (contract 1.22, read-only) |
 | `opencode-memo` | local plugin MCP for memo (`http://localhost:8000/mcp` default): `skill_create` tool, orientation block, reminders |
 | `read-shell` | `read_shell`, an allowlisted read-only POSIX-style shell tool for the router (32 KiB/30 s cap, no pipes or redirects) |
 | `reload` | `reload` tool: schedules a detached `opencode service restart` with a 30 s cooldown lock (`plugins/reload/README.md:1-68`) |
