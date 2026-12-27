@@ -1,73 +1,78 @@
-# gui (experimental)
+# gui (experimental, OpenCode V2)
 
-A read-only probe plugin that adds a **Board** panel to the session side region
-of OpenCode Desktop, plus the cache TUI (`./dist/tui.js`) and the board TUI
-(`./dist/board-tui.js`). It proves plugin-driven GUI modification works: the panel
-shows the current session and its direct child sessions.
+A read-only V2 GUI plugin that adds a **Board** panel and a cache-status slot to
+the OpenCode Desktop host, plus the cache/board TUI (`./tui`). Status:
+experimental, not published.
 
-Status: experimental. Not published.
+The GUI half is a `plugin.toml` manifest loaded by the Desktop/web host; the
+server half registers a board snapshot RPC. The legacy Electron
+`@opencode/plugin/gui` bundle format is ignored by V2 with a warning, and there
+is no dual-host mode.
 
 ## What it does
 
-One package provides the GUI panel, the cache TUI and the board TUI:
-`./gui-experimental`, and `./tui` (a composite wrapper over `./dist/tui.js` and
-`./dist/board-tui.js`), so there is no separate board-tui config entry.
+- `gui/plugin.toml` declares contract `"1.22"`, `entry = "init.ts"`,
+  `app = "app.ts"`, `capabilities = ["server-rpc"]` and a global `gui` store.
+- `src/index.ts` (server part) registers the `"gui".snapshot` RPC defined in
+  `src/rpc.ts` using JSON Schema. Given `sessionID`, it sanitizes the key to
+  `[A-Za-z0-9_-]{0,128}`, reads `~/.local/share/opencode/board/bind.json`,
+  `<root>.tasks.json` and `<root>.json` on the local machine, and returns
+  `{ root, tasks, messages }`.
+- `gui/init.ts` calls `defineWindow(setup(ctx: WindowContext))` once per window,
+  adds a `window.bottom` slot and the `board` panel, and renders them with
+  declarative `ui.*` nodes and `view.Memo`. The window half calls
+  `Server.RpcAsync("gui", "snapshot", { sessionID })` for board data and uses
+  `task.delay` polling (never `*Async` inside a synchronous render callback).
+- `gui/app.ts` calls `defineApp(setup(ctx: AppContext))` once per process.
+- The Board panel shows Columns / Pipeline / Done views, status-coloured task
+  cards and a detail popup with related messages and an open-session action.
+  The cache-status slot polls main and child sessions for token, cost and
+  hit-rate summary with a click popup.
+- Nothing is written back: no task-state mutations, no `board_*` tool calls,
+  no resume, cancel or verdict controls, and no standalone page or route.
 
-- Contributes one `Panel` (`id: "board"`, `region: "side"`, `width: "narrow"`)
-  through the `./gui-experimental` export.
-- Reads the current session id from the panel props and loads its direct
-  children with `ctx.client.session.list({ parentID })`.
-- Shows the current session and each child's agent, title and id.
-- Has a Refresh button and an error line when the session list fails.
+## Exports
 
-It writes nothing, adds no server route, and has no top-level page.
+`package.json` maps:
+
+| Export | Target | Role |
+| --- | --- | --- |
+| `.` | `./src/index.ts` | V2 server part (`Plugin.define`, `"gui".snapshot` RPC) |
+| `./gui-experimental` | `./gui/plugin.toml` | V2 GUI manifest loaded by the host |
+| `./tui` | `./tui.js` | cache-hit bar + board TUI (`./dist/tui.js`) |
+| `./rpc` | `./src/rpc.ts` | RPC contract for `"gui".snapshot` |
+
+`./tui` and `dist/tui.js` are unchanged: the Bun/opentui cache-hit bar and
+board TUI keep working independently of the GUI plugin.
 
 ## Install (local directory)
 
-The desktop app loads the GUI entry from its own background server, so the
-plugin must be configured in the global `opencode.json(c)`:
+The Desktop app loads the GUI entry from its own background server, so the
+plugin must be listed in the global `opencode.json(c)`:
 
 ```jsonc
 {
-  "plugins": ["C:/Users/Administrator/Documents/Repositories/opencode-nesting-int/gui"]
+  "plugins": ["./plugins/gui"]
 }
 ```
 
-One `gui` entry now supplies both the GUI panel and the cache + board TUI; do
-not add a separate `board-tui` entry.
+A single `gui` entry supplies the V2 server part, the GUI manifest and `./tui`;
+do not add a separate TUI entry. `./gui-experimental` resolves through
+`package.json` exports to the manifest `gui/plugin.toml`.
 
-`package.json` has a `name` and an `exports` map, so the `./gui-experimental`
-entry resolves through them to `dist/gui-experimental.cjs`, and `./tui` resolves
-to the composite `tui.js` wrapper.
-
-## Build
-
-```sh
-npm install
-npm run build
-```
-
-`npm run build` runs the Vite preset from `@opencode/plugin/gui/vite`
-(`entry: src/gui.tsx`, `outFile: dist/gui-experimental.cjs`) and produces one
-CommonJS bundle. The bundle is committed, so a checkout works without a build.
-
-Check the artifact:
-
-```sh
-node --check dist/gui-experimental.cjs
-```
-
-During development, `npm run build -- --watch` rebuilds and reloads the panel
-in every Desktop window on each change. The server entry does not restart.
+There is no bundle build step: the host loads `plugin.toml` and its TypeScript
+sources directly. The committed `dist/tui.js` backing `./tui` is not rebuilt by
+the GUI plugin.
 
 ## Known limits
 
-- **Experimental.** Depends on the desktop app's `./gui-experimental` loading
-  path; browser-tab loading is unverified.
+- **Experimental.** Depends on the V2 `plugin.toml` / contract `"1.22"` host
+  loading path; legacy Electron `.cjs` bundles are not loaded.
 - **Read-only.** No task-state writes, no `board_*` mutations, no resume,
   cancel or verdict controls.
-- **Session tree only.** The panel lists the current session and its direct
-  children. It does not walk deeper, show messages, or read board tasks yet.
-  Task status is not wired.
-- **Desktop only.** The panel lives in the session side region; there is no
-  standalone page or route.
+- **Local server state.** `"gui".snapshot` reads the board JSON files on the
+  local machine through the `server-rpc` capability; it does not proxy board
+  state from a remote host.
+- **Desktop host.** A web `wasm32` host loads only precompiled built-ins and
+  cannot load third-party plugin folders directly, so the V2 GUI part runs in
+  the OpenCode Desktop host connected to the local server.
