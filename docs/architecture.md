@@ -10,7 +10,7 @@ OpenCode host
 ├── agents/                                asuka (router) + subagents
 ├── plugins/
 │   ├── board/                             coordination layer (board, tasks, worktrees, gates)
-│   ├── gui/                               V2 plugin.toml GUI board panel (read-only)
+│   ├── gui/                               V2 plugin.toml GUI board panel (read-only, frozen goal block)
 │   ├── opencode-memo/                     memo glue (memory and skills)
 │   ├── read-shell/                        read_shell, the router's only command path
 │   ├── reload/                            reload tool, 30 s restart cooldown lock
@@ -45,7 +45,7 @@ The router delegates through OpenCode's `subagent` tool. Every call is `subagent
 
 `plugins/board` is the heart of the harness. It is a file-backed multi-agent board: messages, a task queue with worktree isolation, liveness detection, and review/status gates. It has no server and no database; state is plain JSON on disk, written under a lock with atomic renames, and one in-process scheduler tick (1 s) drives promotion and liveness.
 
-It is both a set of tools (`board_attach`, `board_post`, `board_goal_set`, `board_goal_amend`, `board_task_create`, `board_task_attach`, `board_verdict`, `board_digest`, ...) and a set of OpenCode hooks (`execute.before`, `execute.after`, `context`, `event`, `tool.transform`, scheduler). The hooks are where admission, auto-attach, the review gate, the status gate and the frozen Goal Headline block live. The board goal (`{version, headline, constraints, updated_at}`) is main-only; active tasks stamped under an older goal version are reported as `goal_stale`. `max_workers` is 8 with staged 3-to-8 dispatch and depth-2 orchestration. `docs/board.md` covers the lifecycle; `plugins/board/docs/` is the plugin's own design record.
+It is both a set of tools (`board_attach`, `board_post`, `board_goal_set`, `board_goal_amend`, `board_task_create`, `board_task_attach`, `board_verdict`, `board_digest`, ...) and a set of OpenCode hooks (`execute.before`, `execute.after`, `context`, `event`, `tool.transform`, scheduler). The hooks are where admission, auto-attach, the review gate, the status gate and the frozen Goal Headline block live. The board goal (`{version, headline, constraints, updated_at, source_prompt, expanded, expansion}`) is main-only: `constraints` caps at 12 items of 200 characters, `source_prompt` stores the raw user prompt verbatim up to 4000 characters, and `expansion` is `{architecture, non_goals, open_gaps}` with each array capped at 12 items of 200 characters. Active tasks stamped under an older goal version are reported as `goal_stale`. `max_workers` is 8 with staged 3-to-8 dispatch and depth-2 orchestration. `docs/board.md` covers the lifecycle; `plugins/board/docs/` is the plugin's own design record.
 
 ## Orchestration in one picture
 
@@ -100,7 +100,7 @@ Memo is a separate local plugin MCP (`plugins/opencode-memo/index.js:32-35`, def
 | Plugin | What it does |
 | --- | --- |
 | `board` | coordination: messages, tasks, worktrees, gates, liveness, digest |
-| `gui` | V2 `plugin.toml` GUI board panel and cache status (contract 1.22, read-only) |
+| `gui` | V2 `plugin.toml` GUI board panel and cache status (contract 1.22, read-only; frozen Goal Headline block, `GOAL SUGGESTED` advisory, `goal_stale` badge) |
 | `opencode-memo` | local plugin MCP for memo (`http://localhost:8000/mcp` default): `skill_create` tool, orientation block, reminders |
 | `read-shell` | `read_shell`, an allowlisted read-only POSIX-style shell tool for the router (32 KiB/30 s cap, no pipes or redirects) |
 | `reload` | `reload` tool: schedules a detached `opencode service restart` with a 30 s cooldown lock (`plugins/reload/README.md:1-68`) |
