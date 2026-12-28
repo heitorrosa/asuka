@@ -284,12 +284,10 @@ async function postAutoAck(deps, { root, taskId, sessionID, task }) {
   const wtId = (task && task.worktree && task.worktree.id) || worktreeIdFor(taskId);
   const body = headerFor(taskId, wtId) + " ACK: brief received";
   const from = senderOf(root, sessionID);
+  const dedupeKey = from + "|auto-ack|" + taskId;
   return withStoreLock(deps.store, root, async () => {
     const board = normalizeBoard(deps.store.readBoard(root), root);
-    const acked = board.messages
-      .slice(-200)
-      .some((m) => m && m.from === from && m.task_id === taskId && m.body === body);
-    if (acked) return false;
+    if (board.dedupe[dedupeKey]) return false;
     const seq = board.next_seq;
     const msg = {
       id: newId(seq),
@@ -304,7 +302,7 @@ async function postAutoAck(deps, { root, taskId, sessionID, task }) {
     };
     board.next_seq = seq + 1;
     board.messages.push(msg);
-    board.dedupe[from + "|auto-ack|" + taskId] = msg.id;
+    board.dedupe[dedupeKey] = msg.id;
     join(board, from);
     deps.store.writeBoard(root, board);
     if (deps.tasks && typeof deps.tasks.addPost === "function") {

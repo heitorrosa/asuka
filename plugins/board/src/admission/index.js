@@ -7,6 +7,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { parseHeader } from "../ids.js";
+import { TERMINAL } from "../tasks/rules.js";
 // Cache-busted so binding edits reload with admission (index.js is not
 // re-evaluated on hot reload).
 const { canonicalBasis } = await import(new URL("../host/binding.js?rev=" + Date.now(), import.meta.url).href);
@@ -58,34 +59,45 @@ export async function loadAdmission({ importModule, now = Date.now() } = {}) {
 }
 
 // Dispatches admitted on a parent session, keyed by that parent's session id.
-// The child's first execute.before resolves its parent chain and consumes the
-// entry, so attach never depends on parsing the subagent result.
+// A parent can dispatch several children before any of them calls a tool, so
+// keep a FIFO queue: each child consumes one entry on its first execute.before.
 const pendingDispatch = new Map();
 const PENDING_TTL_MS = 10 * 60 * 1000;
 
 export function setPending(key, entry) {
   if (key == null || !entry) return;
-  pendingDispatch.set(String(key), entry);
+  const k = String(key);
+  const queue = pendingDispatch.get(k) || [];
+  const idx = queue.findIndex((e) => e && e.taskId === entry.taskId && e.root === entry.root);
+  if (idx >= 0) queue[idx] = entry;
+  else queue.push(entry);
+  pendingDispatch.set(k, queue);
 }
 
 export function getPending(key) {
-  return pendingDispatch.get(String(key)) || null;
+  const queue = pendingDispatch.get(String(key));
+  return queue && queue.length ? queue[0] : null;
 }
 
 export function takePendingForParent(parentId) {
   const key = String(parentId);
-  const entry = pendingDispatch.get(key);
-  if (entry) pendingDispatch.delete(key);
+  const queue = pendingDispatch.get(key);
+  if (!queue || !queue.length) return null;
+  const entry = queue.shift();
+  if (!queue.length) pendingDispatch.delete(key);
   return entry || null;
 }
 
 export function prunePending(now = Date.now()) {
   let removed = 0;
-  for (const [key, entry] of pendingDispatch) {
-    if (!entry || now - entry.at > PENDING_TTL_MS) {
-      pendingDispatch.delete(key);
-      removed += 1;
+  for (const [key, queue] of pendingDispatch) {
+    const kept = [];
+    for (const entry of queue) {
+      if (!entry || now - entry.at > PENDING_TTL_MS) removed += 1;
+      else kept.push(entry);
     }
+    if (!kept.length) pendingDispatch.delete(key);
+    else pendingDispatch.set(key, kept);
   }
   return removed;
 }
@@ -143,6 +155,34 @@ function refusal(reason, hint) {
   return { block: true, content: `[board] ADMISSION REFUSED: ${why}. ${help}` };
 }
 
+function activeSessionTask(task) {
+  return task && !TERMINAL.has(task.status) && task.session_id ? task : null;
+}
+
+// A follow-up prompt keyed by the same header or stable worktree key/id maps to
+// an already-running session; refuse the duplicate spawn and name that session.
+async function activeSessionFor(root, parsed, tasks) {
+  if (!tasks || typeof tasks.get !== "function") return null;
+  let named = null;
+  try {
+    named = await tasks.get(root, parsed.taskId);
+  } catch {
+    named = null;
+  }
+  const byId = activeSessionTask(named);
+  if (byId) return byId;
+  if (typeof tasks.list !== "function") return null;
+  const key = named && named.worktree && named.worktree.key;
+  const wid = (named && named.worktree && named.worktree.id) || parsed.worktreeId;
+  for (const row of tasks.list(root, {}) || []) {
+    const t = activeSessionTask(row);
+    if (!t) continue;
+    const tw = t.worktree || {};
+    if ((key && tw.key === key) || (wid && tw.id === wid)) return t;
+  }
+  return null;
+}
+
 export function createAdmission({ ctx, store, tasks, config = {}, wake, digestCache } = {}) {
   const cfg = { ...DEFAULTS, ...config };
   const parse = typeof cfg.parseHeader === "function" ? cfg.parseHeader : parseHeader;
@@ -193,6 +233,18 @@ export function createAdmission({ ctx, store, tasks, config = {}, wake, digestCa
         at: Date.now(),
       });
       return { reviewer: true, role: "reviewer", taskId: parsed.taskId, root };
+    }
+
+    const existing = await activeSessionFor(root, parsed, tasks);
+    if (existing) {
+      return {
+        block: true,
+        existing_session: existing.session_id,
+        session_id: existing.session_id,
+        content:
+          `[board] ADMISSION REFUSED: task ${existing.id} is already active in session ${existing.session_id}. ` +
+          "Reuse that session instead of spawning a second one.",
+      };
     }
 
     // A valid dispatch with no task store cannot be admitted. Throw instead of
