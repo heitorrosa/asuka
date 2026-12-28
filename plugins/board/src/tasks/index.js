@@ -30,6 +30,19 @@ function seqOf(task) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function normalizeTitle(title) {
+  return String(title || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function createScope(title, deps, parentTaskId, worktreeKey) {
+  return JSON.stringify([
+    normalizeTitle(title),
+    Array.isArray(deps) ? [...deps].map(String).sort() : [],
+    parentTaskId ? String(parentTaskId) : null,
+    worktreeKey || null,
+  ]);
+}
+
 function entryLess(a, b) {
   if (a.eff !== b.eff) return a.eff < b.eff;
   if (a.seq !== b.seq) return a.seq < b.seq;
@@ -179,6 +192,21 @@ export class TaskService {
     const roleValue = normalizeRole(role);
 
     return this._mutate(root, async (state) => {
+      // Duplicate-title guard: re-creating an active task in the same scope
+      // returns it rather than minting another session for the same work.
+      const wantedTitle = normalizeTitle(title);
+      if (wantedTitle) {
+        const scope = createScope(wantedTitle, depList, parent_task_id, key);
+        const active = state.order
+          .map((tid) => state.tasks[tid])
+          .find(
+            (t) =>
+              t &&
+              !TERMINAL.has(t.status) &&
+              createScope(t.title, t.deps, t.parent_task_id, t.worktree_key) === scope,
+          );
+        if (active) return active;
+      }
       const seq = Math.max(Number(state.next_seq) || 1, Number(state.next_task) || 1);
       let id = taskId(at);
       let salt = 0;
