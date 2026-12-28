@@ -20,7 +20,7 @@
 import { Plugin } from "@opencode/plugin";
 import {
   transform, onSessionStart, onAfterWrite, createGuard, guardBefore,
-  createSkillCreateTool, REMIND_PERSIST,
+  contextSystem, createSkillCreateTool, REMIND_PERSIST,
 } from "./hooks.js";
 
 export const name = "opencode-memo";
@@ -73,18 +73,13 @@ export default Plugin.define({
       editor.add(createSkillCreateTool());
     });
 
-    // 1. Every render: frozen orientation, then any reminders queued since the
-    // last render (one-shot — cleared once surfaced).
+    // 1. Every render: frozen orientation plus reminders queued by (2),
+    //    appended once and kept so the system prefix never toggles back.
     await ctx.session.hook("context", async (event) => {
       const sid = String(event.sessionID ?? "default");
       const e = snapshot(sid);
       if (e.text === null) e.text = await e.promise;
-      event.system.push({ type: "text", text: e.text });
-      const g = guard(sid);
-      if (g.pending.length > 0) {
-        event.system.push({ type: "text", text: g.pending.join("\n") });
-        g.pending.length = 0;
-      }
+      event.system.push({ type: "text", text: contextSystem(e, guard(sid)) });
     });
 
     // 2. Reminder guards — record memory use, queue at most one reminder each,

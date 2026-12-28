@@ -140,35 +140,31 @@ function hookRegistryKey(root) {
 }
 
 // Footers ride the context hook's system injection instead of tool results, so
-// board text never leaks into what the user sees as tool output. One bounded
-// buffer per session, flushed (and cleared) before the model's next call.
-const FOOTER_BUFFER_MAX = 20;
-const footerBuffers = new Map();
+// board text never leaks into what the user sees as tool output. Append-once
+// per session, never removed: repeated renders emit byte-identical system text,
+// so notice churn cannot invalidate the prompt cache.
+const footerLines = new Map();
 
 function bufferFooter(sessionID, text) {
   const sid = String(sessionID || "");
   if (!sid || !text) return;
-  let lines = footerBuffers.get(sid);
+  let lines = footerLines.get(sid);
   if (!lines) {
     lines = [];
-    footerBuffers.set(sid, lines);
+    footerLines.set(sid, lines);
   }
   for (const raw of String(text).split(/\r?\n/)) {
     const line = raw.trimEnd();
-    if (!line) continue;
-    if (lines.length > 0 && lines[lines.length - 1] === line) continue;
+    if (!line || lines.includes(line)) continue;
     lines.push(line);
   }
-  if (lines.length > FOOTER_BUFFER_MAX) lines.splice(0, lines.length - FOOTER_BUFFER_MAX);
 }
 
 function flushFooters(sessionID, system) {
   const sid = String(sessionID || "");
-  const lines = footerBuffers.get(sid);
-  if (!lines || lines.length === 0) return;
-  if (!Array.isArray(system)) return; // keep them for the next context event
+  const lines = footerLines.get(sid);
+  if (!lines || lines.length === 0 || !Array.isArray(system)) return;
   system.push({ type: "text", text: lines.join("\n") });
-  footerBuffers.delete(sid);
 }
 
 export async function registerHooks(ctx, deps) {
@@ -889,7 +885,7 @@ export async function registerHooks(ctx, deps) {
       const goalText = frozenGoalText(root);
       if (goalText && event && Array.isArray(event.system))
         event.system.push({ type: "text", text: goalText });
-      // Buffered footer lines ride the same channel, after the board block.
+      // Permanent footer lines ride the same channel, after the board block.
       flushFooters(sessionID, event && event.system);
     } catch {
       /* fail-open: board errors never break model calls */

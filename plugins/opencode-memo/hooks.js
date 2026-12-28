@@ -443,6 +443,16 @@ export function guardBefore(event, g, { skillsDir } = {}) {
   }
 }
 
+/** Append queued reminders once to the session's system text, never removing
+ *  them, so consecutive renders emit byte-identical bytes for the prompt cache. */
+export function contextSystem(e, g) {
+  if (g.pending.length > 0) {
+    e.text += "\n\n" + g.pending.join("\n");
+    g.pending.length = 0;
+  }
+  return e.text;
+}
+
 // ─── execute.after: push leg for externally-written SKILL.md files ────────────
 const _timers = new Map();
 
