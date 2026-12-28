@@ -294,9 +294,7 @@ Dispatch begins at the router: `board_attach(root)` is called at session start, 
 - A refused admission returns a short reason and does not run. Fix the cause: create the missing task, wait for a dependency, or wait for a free slot. Never retry the same refused call unchanged.
 - `admission_mode: auto` lets the hook create the worktree. With `manual`, call `board_task_claim(task_id)` first and put the returned worktree path in the brief.
 - Never spawn a worker by any other route. No `opencode run`, no manual session create, no prompt without a header, and no separate dispatch tool: none exists.
-- Parallel work goes out as parallel `subagent` calls in one turn. Do not exceed the worker cap in the charter.
-
-Dispatch is staged: start with at most 3 workers, then add lanes up to the 8-worker cap only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 8 speculatively.
+- Standing rule: "can you remove the weird instruction on 3 workers cap, the idea is to promote unbounded parallelism" — dispatch all independent lanes as parallel `subagent` calls in one turn, subject only to the board's `max_workers` (8) slot cap and disjoint `files_touched`; no initial 3-worker stage and no ACK/STATUS precondition.
 - Every subagent call, including planner, reviewer, researcher and explore, requires a board task and a header. There is no headerless specialist path, and slot accounting applies to all of them.
 - Continue a lane with `subagent(sessionID=..., prompt="[<header>]\n...")` and the same header instead of creating a v2 unless the lane is unrecoverable.
 - `background=false` blocks you, so use it only for a single lane you will await immediately with no other parallel work.

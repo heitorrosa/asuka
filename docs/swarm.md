@@ -12,7 +12,7 @@ Then it posts the charter to ALL:
 board_post({ to: "ALL", type: "INFO", body: "[charter] ..." })
 ```
 
-The charter states the goal, the lanes, the worker cap, the integration target and the end state. Board and swarm are paired: one root per swarm, and every task and verdict stays on it.
+The charter states the goal, the lanes, the slot limit, the integration target and the end state. Board and swarm are paired: one root per swarm, and every task and verdict stays on it.
 
 ## 2. Planning swarm
 
@@ -96,11 +96,11 @@ sequenceDiagram
 
 The reviewer is a separate seat, never the worker: `board_task_attach` with `role: "reviewer"` refuses the root session and any session that ever worked the task (`plugins/board/src/host/binding.js:217-236`). Main assigns the seat by dispatching that reviewer; the worker never seats one.
 
-## 7. Staging and slot limits
+## 7. Slot limits
 
 `max_workers` (default 8, `plugins/board/config.json:2`, overriding `plugins/board/src/config.js:11`) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot (`plugins/board/src/tasks/rules.js:88`). Admission reserves the slot under the task lock, and a released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
 
-Dispatch is staged ("Dispatch and admission" in `agents/asuka.md`): start with at most 3 workers, then add lanes up to 8 only when every running lane has auto-ACKed and posted STATUS, at least one lane is waiting or blocked, the new lane is independent, and its files are disjoint. Never fan out to 8 speculatively. Parallel work goes out as parallel `subagent` calls in one turn.
+Dispatch ("Dispatch and admission" in `agents/asuka.md`): all independent lanes go out as parallel `subagent` calls in one turn, subject only to the board's `max_workers` slot cap and disjoint `files_touched` — no initial 3-worker stage and no ACK/STATUS precondition.
 
 `experimental.subagent_depth` stays at 2 (`opencode.json:11`) so a master orchestrator can dispatch asukas that each spawn their own subagents under their own limit.
 

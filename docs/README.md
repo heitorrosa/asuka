@@ -7,13 +7,13 @@ The harness docs for Asuka, the personal OpenCode harness in this repository. Th
 | [architecture.md](architecture.md) | The big picture: OpenCode as host, the config tree, the agent layer, the board as coordination layer, subagent sessions, worktrees, MCP servers and plugins. |
 | [agents.md](agents.md) | Every agent (`asuka`, `planner`, `worker`, `reviewer`, `researcher`), its role and permissions, how the router delegates, and the header / `board_task_attach` protocol. |
 | [board.md](board.md) | The board plugin: tools, task lifecycle and statuses, worktrees, briefs, review and status gates, liveness and digest, verdicts, merge, per-root state. |
-| [swarm.md](swarm.md) | The dispatch protocol end to end: attach and charter, planning swarm, task creation, brief format, headers, admission, staging and slot limits, RESULT and verdict flow, supervision. |
+| [swarm.md](swarm.md) | The dispatch protocol end to end: attach and charter, planning swarm, task creation, brief format, headers, admission, slot limits, RESULT and verdict flow, supervision. |
 | [memory.md](memory.md) | Memo: the memory layers, skills, soul, the memo tools and how agents use them. |
 | [configuration.md](configuration.md) | The fields that matter in `opencode.json`, `cli.json` and `acp.jsonc`, plus cross-platform specifics. |
 | [development.md](development.md) | Running the board suite, the worktree workflow, merging lanes, deploying, scripts and multi-OS notes. |
 | [optimization-harness.md](optimization-harness.md) | The experimental self-optimization subsystem: layout, CLI, isolation model, telemetry, benchmarks and gates. |
 | [TESTING.md](TESTING.md) | Acceptance commands, measured board test counts, the doc-changes check and the stale-claim check. |
-| [superpowers/plans/2026-12-27-goal-layer-implementation.md](superpowers/plans/2026-12-27-goal-layer-implementation.md) | Implementation plan for the Goal layer, `max_workers` 8 staged dispatch and priority heap. |
+| [superpowers/plans/2026-12-27-goal-layer-implementation.md](superpowers/plans/2026-12-27-goal-layer-implementation.md) | Implementation plan for the Goal layer, `max_workers` 8 slot cap and priority heap. |
 
 ## Suggested reading order
 
