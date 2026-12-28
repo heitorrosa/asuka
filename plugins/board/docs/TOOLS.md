@@ -99,11 +99,13 @@ Read messages after a cursor.
 | `since` | no | string | Cursor message id; omit to start from the oldest. |
 | `limit` | no | number | 1–50; default 20. |
 
-- **Returns:** `{ messages, cursor, hasMore, participants, tasks }`.
+- **Returns:** `{ messages, cursor, hasMore, participants, participant_count,
+  participants_truncated, tasks, task_count, tasks_truncated }`.
 - **Side effects:** none (read-only).
 - **Who:** any bound participant.
-- **Limits:** none. No content or storage caps; `board_read` returns what
-  the cursor and `limit` ask for.
+- **Limits:** `limit` is clamped to 1–50 (default 20); message bodies are
+  returned intact with no content caps. `participants` and `tasks` are each
+  capped at 50 entries; `*_count` and `*_truncated` report the full totals.
 
 ---
 

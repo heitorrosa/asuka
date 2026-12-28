@@ -25,9 +25,12 @@ export function boardDigestTool(deps, config) {
         ? Math.max(0, Math.floor(Number(config.max_workers)))
         : 5;
       const me = sessionID ? String(sessionID) : null;
-      const mine = running.filter(
-        (t) => (t.dispatched_by == null ? null : String(t.dispatched_by)) === me,
-      ).length;
+      const mine =
+        typeof deps.tasks.runningCountTree === "function"
+          ? deps.tasks.runningCountTree(deps.store.readTasks(root), me)
+          : running.filter(
+              (t) => (t.dispatched_by == null ? null : String(t.dispatched_by)) === me,
+            ).length;
       const lines = [
         "BOARD ROOT: " + root,
         "ready: " + (ready.length ? ready.map((t) => t.id).join(", ") : "(none)"),
