@@ -60,17 +60,20 @@ const render = (hookFns, sessionID = "ses_1") => {
   return event.system;
 };
 
+// Append-once footers: a repeated notice is deduped, and every notice's trigger
+// must actually fire. The status nudge requires a session-bound task, and the
+// goal nudge only fires on a deployable board action (board_merge).
 test("prefix-freeze: footer and notice paths emit byte-identical system across renders", async () => {
   const old = Date.now() - 120_000;
   const { ctx, deps, hookFns } = harness({
-    tasks: [{ id: "t1", status: "ready", updated_at: old }],
+    tasks: [{ id: "t1", status: "ready", updated_at: old, session_id: "ses_1" }],
     statusNudge: true,
   });
   await registerHooks(ctx, deps);
 
   const result = { content: "ok" };
   await hookFns["execute.after"]({
-    tool: "board_task_list", sessionID: "ses_1", status: "completed", result,
+    tool: "board_merge", sessionID: "ses_1", status: "completed", result,
   });
   assert.equal(result.content, "ok");
 
@@ -86,11 +89,13 @@ test("prefix-freeze: footer and notice paths emit byte-identical system across r
 
   // Repeating the same notice must not change the bytes.
   await hookFns["execute.after"]({
-    tool: "board_task_list", sessionID: "ses_1", status: "completed", result,
+    tool: "board_merge", sessionID: "ses_1", status: "completed", result,
   });
   assert.equal(JSON.stringify(render(hookFns)), JSON.stringify(second));
 });
 
+// Append-once footers keep the earlier unread notice visible; a distinct new
+// notice appends once, while repeating an existing notice adds zero bytes.
 test("prefix-freeze: unread notices stay visible and later notices append once", async () => {
   const board = {
     messages: [{ seq: 1, from: "main", to: "ses_1", type: "INFO", body: "hello" }],
@@ -107,9 +112,21 @@ test("prefix-freeze: unread notices stay visible and later notices append once",
   await hookFns["execute.after"]({
     tool: "board_task_list", sessionID: "ses_1", status: "completed", result: { content: "ok" },
   });
+  assert.equal(JSON.stringify(render(hookFns)), JSON.stringify(first));
+
+  board.messages.push({ seq: 2, from: "main", to: "ses_1", type: "INFO", body: "second" });
+  await hookFns["execute.after"]({
+    tool: "board_post", sessionID: "ses_1", status: "completed", result: { content: "{}" },
+  });
   const withNotice = render(hookFns);
   assert.equal(JSON.stringify(withNotice), JSON.stringify(render(hookFns)));
   assert.ok(Buffer.byteLength(JSON.stringify(withNotice)) > Buffer.byteLength(JSON.stringify(first)));
   assert.match(withNotice.map((p) => p.text).join("\n"), /1 unread message\(s\)/);
+  assert.match(withNotice.map((p) => p.text).join("\n"), /2 unread message\(s\)/);
   assert.match(withNotice.map((p) => p.text).join("\n"), /board activity detected/);
+
+  await hookFns["execute.after"]({
+    tool: "board_post", sessionID: "ses_1", status: "completed", result: { content: "{}" },
+  });
+  assert.equal(JSON.stringify(render(hookFns)), JSON.stringify(withNotice));
 });

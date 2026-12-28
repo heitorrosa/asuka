@@ -141,11 +141,9 @@ function hookRegistryKey(root) {
 
 // Footers ride the context hook's system injection instead of tool results, so
 // board text never leaks into what the user sees as tool output. Append-once
-// per session, never removed: repeated renders emit byte-identical system text,
-// so notice churn cannot invalidate the prompt cache.
-const footerLines = new Map();
-
-function bufferFooter(sessionID, text) {
+// per session within a registration, never removed: repeated renders emit
+// byte-identical system text, so notice churn cannot invalidate the prompt cache.
+function bufferFooter(footerLines, sessionID, text) {
   const sid = String(sessionID || "");
   if (!sid || !text) return;
   let lines = footerLines.get(sid);
@@ -160,7 +158,7 @@ function bufferFooter(sessionID, text) {
   }
 }
 
-function flushFooters(sessionID, system) {
+function flushFooters(footerLines, sessionID, system) {
   const sid = String(sessionID || "");
   const lines = footerLines.get(sid);
   if (!lines || lines.length === 0 || !Array.isArray(system)) return;
@@ -226,6 +224,10 @@ export async function registerHooks(ctx, deps) {
   // Hot reload reuses this module: start each setup with fresh caches.
   digestCache.clear();
   knownRoots.clear();
+
+  // Permanent footer lines scoped to this registration so a re-setup never
+  // inherits stale notices from a previous root or fixture.
+  const footerLines = new Map();
 
   // Child sessions bound by admission.afterTool but not attached yet; the
   // next tool call auto-attaches, and a 10-minute prune bounds the map.
@@ -733,7 +735,7 @@ export async function registerHooks(ctx, deps) {
         event.status === "completed" &&
         event.result
       ) {
-        bufferFooter(event.sessionID, NOTICE_TEXT);
+        bufferFooter(footerLines, event.sessionID, NOTICE_TEXT);
       }
     } catch (e) {
       log("notice failed", String((e && e.message) || e));
@@ -751,7 +753,7 @@ export async function registerHooks(ctx, deps) {
         const root = rootFor(event.sessionID);
         const line = reviewDebtLine(root, String(event.sessionID || ""));
         if (line) {
-          bufferFooter(event.sessionID, line);
+          bufferFooter(footerLines, event.sessionID, line);
           reviewFooterAdded = true;
         }
       }
@@ -772,7 +774,7 @@ export async function registerHooks(ctx, deps) {
       ) {
         const root = rootFor(event.sessionID);
         const pending = await pendingSummary({ tasks, config, root });
-        if (pending.count > 0) bufferFooter(event.sessionID, pending.text);
+        if (pending.count > 0) bufferFooter(footerLines, event.sessionID, pending.text);
       }
     } catch (e) {
       log("pending footer failed", String((e && e.message) || e));
@@ -804,6 +806,7 @@ export async function registerHooks(ctx, deps) {
             );
             const more = unread.length > UNREAD_SHOW ? "\n…" + (unread.length - UNREAD_SHOW) + " more" : "";
             bufferFooter(
+              footerLines,
               sessionID,
               "[board] " +
                 unread.length +
@@ -827,7 +830,7 @@ export async function registerHooks(ctx, deps) {
         const task = sessionID ? taskForSessionID(sessionID) : null;
         if (task) {
           const nudge = statusGate.afterTool(event, task);
-          if (nudge) bufferFooter(event.sessionID, STATUS_NUDGE_TEXT);
+          if (nudge) bufferFooter(footerLines, event.sessionID, STATUS_NUDGE_TEXT);
         }
       }
     } catch (e) {
@@ -843,7 +846,7 @@ export async function registerHooks(ctx, deps) {
         input: event && event.input,
         status: event && event.status,
       });
-      if (line) bufferFooter(event.sessionID, line);
+      if (line) bufferFooter(footerLines, event.sessionID, line);
     } catch (e) {
       log("goal nudge failed", String((e && e.message) || e));
     }
@@ -886,7 +889,7 @@ export async function registerHooks(ctx, deps) {
       if (goalText && event && Array.isArray(event.system))
         event.system.push({ type: "text", text: goalText });
       // Permanent footer lines ride the same channel, after the board block.
-      flushFooters(sessionID, event && event.system);
+      flushFooters(footerLines, sessionID, event && event.system);
     } catch {
       /* fail-open: board errors never break model calls */
     }
