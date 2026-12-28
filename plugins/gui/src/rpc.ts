@@ -1,33 +1,79 @@
 import { Rpc } from "@opencode/plugin/rpc"
 
+const STR = { type: "string" }
+const NUM_OR_STR = { type: ["number", "string"] }
+const NUM_OR_STR_OR_NULL = { type: ["number", "string", "null"] }
+const STR_LIST = { type: "array", items: { type: "string" }, maxItems: 12 }
+
 export const Board = Rpc.define({
   id: "gui",
   methods: {
     snapshot: {
       input: {
         type: "object",
-        properties: { sessionID: { type: "string" } },
+        properties: { sessionID: STR },
         required: ["sessionID"],
         additionalProperties: false,
       },
       output: {
         type: "object",
         properties: {
-          root: { type: "string" },
+          root: STR,
           tasks: {
             type: "array",
+            maxItems: 200,
             items: {
               type: "object",
-              properties: { goal_stale: { type: "boolean" } },
+              additionalProperties: false,
+              properties: {
+                id: STR,
+                status: STR,
+                title: STR,
+                agent: STR,
+                attempts: { type: "number" },
+                session_id: STR,
+                session_ids: STR_LIST,
+                worktree: { type: ["object", "string", "null"] },
+                deps: STR_LIST,
+                files_touched: STR_LIST,
+                evidence: STR_LIST,
+                last_verdict: STR,
+                ended_at: NUM_OR_STR_OR_NULL,
+                updated_at: NUM_OR_STR_OR_NULL,
+                created_at: NUM_OR_STR_OR_NULL,
+                goal_stale: { type: "boolean" },
+              },
             },
           },
-          messages: { type: "array", items: { type: "object" } },
+          messages: {
+            type: "array",
+            maxItems: 100,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                id: { type: ["string", "number"] },
+                seq: { type: "number" },
+                type: STR,
+                from: STR,
+                to: STR,
+                body: STR,
+                text: STR,
+                ts: NUM_OR_STR,
+                time: {
+                  type: "object",
+                  properties: { created: NUM_OR_STR },
+                  additionalProperties: false,
+                },
+              },
+            },
+          },
           goal: {
             type: "object",
             properties: {
               version: { type: "number" },
-              headline: { type: "string" },
-              constraints: { type: "array", items: { type: "string" } },
+              headline: STR,
+              constraints: STR_LIST,
               updated_at: { type: ["number", "null"] },
               expanded: { type: "boolean" },
             },

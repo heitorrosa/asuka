@@ -49,8 +49,14 @@ registerHooks({
 const timers = []
 globalThis.task = {
   delay(seconds, callback) {
-    timers.push({ seconds, callback })
-    return { cancel() {} }
+    const handle = {
+      seconds,
+      callback,
+      cancelled: false,
+      cancel() { handle.cancelled = true },
+    }
+    timers.push(handle)
+    return handle
   },
   spawn(callback) {
     callback()
@@ -113,10 +119,11 @@ const BASE_SNAPSHOT = {
 const GOAL_ADVISORY =
   "[board] GOAL SUGGESTED: no expanded goal attached. Call board_goal_set with source_prompt and expanded=true before deployable work."
 
-function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot } = {}) {
+function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot, stableHttp = false } = {}) {
   const signals = []
   const slots = []
   const panels = []
+  const disposing = []
   let sessionPolls = 0
   const server = {
     async RpcAsync(rpcId, method, input) {
@@ -128,32 +135,27 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot } = {}) {
     },
     async RequestAsync(method, path) {
       httpCalls.push([method, path])
-      if (path === "/session") {
+      const bump = stableHttp ? 0 : sessionPolls * 50
+      if (path === "/api/session") {
         sessionPolls++
         return {
           ok: true,
           status: 200,
           json: [
-            { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + sessionPolls * 50, write: 20 } }, cost: 0.12 },
+            { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + bump, write: 20 } }, cost: 0.12 },
             { id: "ses_child001", parentID: "ses_main0001" },
+            ...Array.from({ length: 60 }, (_, i) => ({ id: `ses_extra${i}`, parentID: "ses_main0001" })),
           ],
         }
       }
-      if (path === "/session/ses_main0001") {
+      if (path === "/api/session/ses_main0001") {
         return {
           ok: true,
           status: 200,
-          json: { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + sessionPolls * 50, write: 20 } }, cost: 0.12 },
+          json: { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + bump, write: 20 } }, cost: 0.12 },
         }
       }
-      if (path === "/session/ses_main0001/message") {
-        return {
-          ok: true,
-          status: 200,
-          json: [{ info: { role: "assistant", tokens: { input: 100, cache: { read: 300 } } } }],
-        }
-      }
-      if (path === "/session/ses_child001") {
+      if (path === "/api/session/ses_child001") {
         return { ok: true, status: 200, json: { id: "ses_child001", tokens: { input: 50, output: 10, cache: { read: 100 } } } }
       }
       return { ok: true, status: 200, json: {} }
@@ -163,6 +165,7 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot } = {}) {
     signals,
     slots,
     panels,
+    dispose() { for (const cb of disposing) cb() },
     CreateSignal() {
       let n = 0
       const sig = { Fire() { n++ }, Version() { return n } }
@@ -176,7 +179,7 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot } = {}) {
     },
     AddSlot(spec) { slots.push(spec) },
     AddPanel(spec) { panels.push(spec) },
-    Disposing: { Connect() {} },
+    Disposing: { Connect(cb) { disposing.push(cb) } },
   }
 }
 
@@ -195,17 +198,22 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
   assert.ok(bottom, "window.bottom slot registered")
   assert.ok(panel, "board panel registered")
   assert.ok(rpcCalls.some(([id, method]) => id === "gui" && method === "snapshot"), "snapshot RPC called")
-  assert.ok(httpCalls.some(([method, path]) => method === "GET" && path === "/session"), "session GET called")
-  assert.ok(timers.some((t) => t.seconds === 3), "3s cache poll")
-  assert.ok(timers.some((t) => t.seconds === 5), "5s board poll")
+  assert.ok(httpCalls.some(([method, path]) => method === "GET" && path === "/api/session"), "session GET called")
+  assert.ok(timers.some((t) => t.seconds === 15), "15s cache poll")
+  assert.ok(timers.some((t) => t.seconds === 12), "12s board poll")
 
   await new Promise((resolve) => setImmediate(resolve))
   const v = view()
   const bottomTree = bottom.render(v, { sessionId: "ses_main0001" })
   assert.ok(labels(bottomTree).some((s) => s.includes("tok · cache hit")), "cache status label rendered")
 
-  for (const t of timers.filter((t) => t.seconds === 3)) t.callback()
+  const beforeCacheGets = httpCalls.length
+  for (const t of timers.filter((t) => t.seconds === 15 && !t.cancelled)) t.callback()
   await new Promise((resolve) => setImmediate(resolve))
+  const tickGets = httpCalls.slice(beforeCacheGets)
+  assert.ok(tickGets.length > 0 && tickGets.length <= 10, `cache tick GETs bounded: ${tickGets.length}`)
+  assert.ok(tickGets.every(([method, p]) => method === "GET" && p.startsWith("/api/session")), "V2 /api/session paths only")
+  assert.ok(!tickGets.some(([, p]) => p.endsWith("/message")), "no full transcript refetch")
   const afterPollLabels = labels(bottom.render(v, { sessionId: "ses_main0001" }))
   assert.ok(afterPollLabels.some((s) => s.includes("↑")), `trend arrow rendered: ${JSON.stringify(afterPollLabels)}`)
 
@@ -235,7 +243,7 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
   assert.ok(v.memos >= 5, "view.Memo used for renders")
 
   const before = rpcCalls.length
-  for (const t of timers) t.callback()
+  for (const t of timers.filter((t) => !t.cancelled)) t.callback()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(rpcCalls.length > before, "poll triggers snapshot refresh")
 })
@@ -306,18 +314,96 @@ test("board panel renders goal headline, constraints, stale badge and polls goal
   assert.ok(labels(popup).includes("stale"), "popup infoRows shows stale")
   await press(popup, "Close")
 
-  const poll = timers.filter((t) => t.seconds === 5).pop()
+  const poll = timers.filter((t) => t.seconds === 12 && !t.cancelled).pop()
   const before = rpcCalls.length
   poll.callback()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(rpcCalls.length > before)
-  assert.ok(labels(render()).includes("## Goal (v4)"), "5s poll refreshes goal version")
+  assert.ok(labels(render()).includes("## Goal (v4)"), "12s poll refreshes goal version")
   assert.ok(labels(render()).includes("Refreshed goal headline"))
 
   currentGoal = { ...initialGoal, expanded: false }
   poll.callback()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(labels(render()).includes(GOAL_ADVISORY), "unexpanded goal shows exact advisory")
+})
+
+test("identical polls do not bump signal version and Disposing cancels both polls", async () => {
+  const rpcCalls = []
+  const httpCalls = []
+  const ctx = makeCtx({ rpcCalls, httpCalls, stableHttp: true })
+  const initUrl = pathToFileURL(fileURLToPath(new URL("../gui/init.ts", import.meta.url))).href
+  const mod = await import(initUrl)
+  mod.default.setup(ctx)
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const versions = () => ctx.signals.map((s) => s.Version())
+  const cacheTick = () => timers.filter((t) => t.seconds === 15 && !t.cancelled).at(-1).callback()
+  const boardTick = () => timers.filter((t) => t.seconds === 12 && !t.cancelled).at(-1).callback()
+  // Warm up once so trend arrows settle (they are derived from the prior summary).
+  cacheTick()
+  boardTick()
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const before = versions()
+  const beforeGets = httpCalls.length
+  cacheTick()
+  boardTick()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(httpCalls.length - beforeGets <= 10, "cache tick GETs bounded")
+  assert.deepEqual(versions(), before, "identical snapshots do not Fire signals")
+
+  const activeCache = timers.filter((t) => t.seconds === 15 && !t.cancelled).at(-1)
+  const activeBoard = timers.filter((t) => t.seconds === 12 && !t.cancelled).at(-1)
+  ctx.dispose()
+  assert.equal(activeCache.cancelled, true, "cache delay cancelled on Disposing")
+  assert.equal(activeBoard.cancelled, true, "board delay cancelled on Disposing")
+
+  const afterDispose = versions()
+  activeCache.callback()
+  activeBoard.callback()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(versions(), afterDispose, "in-flight results ignored after dispose")
+})
+
+test("readBoardSnapshot projects bounded task and message fields", async () => {
+  const tmp = fs.mkdtempSync("/tmp/opencode/gui-bounds-")
+  const oldHome = process.env.HOME
+  process.env.HOME = tmp
+  try {
+    const dir = `${tmp}/.local/share/opencode/board`
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(`${dir}/bind.json`, JSON.stringify({}))
+    fs.writeFileSync(`${dir}/ses_root.json`, JSON.stringify({
+      root: "ses_root",
+      messages: Array.from({ length: 150 }, (_, i) => ({
+        seq: i, type: "status", from: "main", to: "worker", body: "x".repeat(600),
+        text: "y", ts: 1700000000 + i, secret: "SECRET_MSG",
+      })),
+      goal: { version: 2, headline: "Goal", constraints: ["C1"], updated_at: 1700000000, expanded: true },
+    }))
+    const tasks = {}
+    for (let i = 0; i < 250; i++) {
+      tasks[`t-${i}`] = {
+        id: `t-${i}`, status: i < 5 ? "running" : "done", title: "Task", agent: "worker",
+        attempts: 1, evidence: Array.from({ length: 40 }, () => "e"), secret: "SECRET_TASK",
+      }
+    }
+    fs.writeFileSync(`${dir}/ses_root.tasks.json`, JSON.stringify({ tasks }))
+    const indexUrl = pathToFileURL(fileURLToPath(new URL("../src/index.ts", import.meta.url))).href
+    const { readBoardSnapshot } = await import(indexUrl)
+    const snap = await readBoardSnapshot("ses_root")
+    assert.ok(snap.tasks.length <= 200, "tasks capped")
+    assert.equal(snap.messages.length, 100, "messages capped")
+    assert.equal(snap.tasks.find((t) => t.id === "t-0").goal_stale, true, "goal_stale kept")
+    assert.ok(snap.tasks.every((t) => !("secret" in t) && t.evidence.length <= 12), "task fields projected and capped")
+    assert.ok(snap.messages.every((m) => !("secret" in m) && m.body.length <= 500), "message fields projected and capped")
+    assert.ok(!JSON.stringify(snap).includes("SECRET"))
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME
+    else process.env.HOME = oldHome
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
 })
 
 test("readBoardSnapshot extracts five goal fields and stamps goal_stale on active tasks only", async () => {

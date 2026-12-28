@@ -1,6 +1,9 @@
 import * as ui from "@opencode/ui"
 
-const POLL_SECONDS = 3
+const POLL_SECONDS = 15
+const API = "/api/session"
+const MAX_CHILDREN = 8
+const MAX_GETS_PER_TICK = 10
 
 type Summary = {
   reqHit: number | null
@@ -23,10 +26,21 @@ const state = {
 
 let signal: any = null
 let disposed = false
+let cancelTimer: any = null
+
+function same(a: any, b: any): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
 
 function set(patch: Partial<typeof state>) {
-  Object.assign(state, patch)
-  signal?.Fire()
+  if (disposed) return
+  let changed = false
+  for (const [k, v] of Object.entries(patch)) {
+    if (same((state as any)[k], v)) continue
+    ;(state as any)[k] = v
+    changed = true
+  }
+  if (changed) signal?.Fire()
 }
 
 function num(v: any): number {
@@ -78,29 +92,28 @@ async function get(server: any, path: string): Promise<any> {
 }
 
 async function fetchSummary(server: any, sessionId: string): Promise<Summary | null> {
-  const sessions = await get(server, "/session")
+  let budget = MAX_GETS_PER_TICK
+  const getBounded = (path: string): Promise<any> => {
+    if (budget <= 0) return Promise.resolve(null)
+    budget--
+    return get(server, path)
+  }
+
+  const sessions = await getBounded(API)
   if (!Array.isArray(sessions)) return null
   const main = (sessionId && sessions.find((s: any) => s.id === sessionId)) ||
     sessions.find((s: any) => !s.parentID) || sessions[0]
   if (!main) return null
 
-  const mainInfo = (await get(server, `/session/${encodeURIComponent(main.id)}`)) || main
-  const msgs = await get(server, `/session/${encodeURIComponent(main.id)}/message`)
-  const assistants = (Array.isArray(msgs) ? msgs : [])
-    .map((m: any) => m?.info ?? m)
-    .filter((info: any) => info?.role === "assistant")
-    .sort((a: any, b: any) => num(b?.time?.created ?? b?.created) - num(a?.time?.created ?? a?.created))
-    .slice(0, 50)
-
+  const mainInfo = (await getBounded(`${API}/${encodeURIComponent(main.id)}`)) || main
   const mt = tokens(mainInfo)
   const sessionHit = ratio(mt.read, mt.input)
-  const reqInfo = assistants[0]
-  const rt = tokens(reqInfo)
-  const reqHit = reqInfo ? ratio(rt.read, rt.input) ?? sessionHit : sessionHit
+  // shortcut: reqHit uses main session tokens, no transcript GET; upgrade if the host exposes a last-request summary.
+  const reqHit = sessionHit
 
-  const children = sessions.filter((s: any) => s.parentID === main.id).slice(0, 50)
+  const children = sessions.filter((s: any) => s.parentID === main.id).slice(0, MAX_CHILDREN)
   const details = await Promise.allSettled(
-    children.map((c: any) => get(server, `/session/${encodeURIComponent(c.id)}`)),
+    children.map((c: any) => getBounded(`${API}/${encodeURIComponent(c.id)}`)),
   )
   let subRead = 0
   let subInput = 0
@@ -233,8 +246,11 @@ export function installCacheStatus(ctx: any) {
   const server = ctx.GetService("Server")
   let sessionId = ""
   disposed = false
+  cancelTimer = null
   ctx.Disposing?.Connect?.(() => {
     disposed = true
+    cancelTimer?.cancel?.()
+    cancelTimer = null
   })
 
   async function refresh() {
@@ -249,8 +265,9 @@ export function installCacheStatus(ctx: any) {
 
   function tick() {
     if (disposed) return
+    cancelTimer = null
     void refresh().finally(() => {
-      if (!disposed) task.delay(POLL_SECONDS, tick)
+      if (!disposed) cancelTimer = task.delay(POLL_SECONDS, tick)
     })
   }
 
@@ -284,5 +301,5 @@ export function installCacheStatus(ctx: any) {
   })
 
   void refresh()
-  task.delay(POLL_SECONDS, tick)
+  if (!disposed) cancelTimer = task.delay(POLL_SECONDS, tick)
 }
