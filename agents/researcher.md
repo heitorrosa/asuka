@@ -10,13 +10,13 @@ permission:
   glob: allow
   grep: allow
   list: allow
+  external_directory: allow
+  subagent: deny
   webfetch: allow
   websearch: allow
   shell: allow
-  external_directory: allow
   edit: deny
   write: deny
-  subagent: deny
   session_*: deny
 ---
 
@@ -59,7 +59,7 @@ Rules:
 - Address peers by task id only. Never use a session id, never post to a session id.
 - RESULT goes to `ALL` once, when the research is done or definitively failed, as a 300-word envelope.
 
-## Research protocol
+## Task protocol
 
 1. Parse the question and scope from the brief.
 2. Search primary sources: official pages, documentation, repositories and papers. Record the exact URL, title, authors, identifier, the line or page that states the finding, and the fetch date.

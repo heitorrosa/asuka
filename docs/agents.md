@@ -13,7 +13,7 @@ Definition: `agents/asuka.md`.
 
 `asuka` is the prime agent (`default_agent` in `opencode.json`). Its job is to plan, create tasks and briefs, run planner swarms, dispatch workers by header, verify envelopes, post verdicts, integrate and report once. It never edits code and never merges.
 
-Read-only is enforced by permission, not by habit (`agents/asuka.md:9-37`): `edit`, `write`, `patch` and `shell` are denied, while `webfetch` and `websearch` are allowed globally (`opencode.json:35-46`) and in the router's frontmatter (`agents/asuka.md:36-37`); reading tools, `subagent`, every board tool and `read_shell` are allowed. `read_shell` is therefore the router's only command path, and it is an allowlisted read-only shell (see `docs/architecture.md`). Workers hold the write permissions; the router does not.
+Read-only is enforced by permission, not by habit (`agents/asuka.md:9-37`): `edit`, `write`, `patch` and `shell` are denied, while `webfetch` and `websearch` are allowed globally (`opencode.json:35-46`) and in the router's frontmatter (`agents/asuka.md:16-17`); reading tools, `subagent`, every board tool and `read_shell` are allowed. `read_shell` is therefore the router's only command path, and it is an allowlisted read-only shell (see `docs/architecture.md`). Workers hold the write permissions; the router does not.
 
 The router's fixed routing policy ("Delegation routing" in `agents/asuka.md`):
 
@@ -37,7 +37,7 @@ There is no headerless specialist path. Even `explore` and `researcher` get a ta
 
 ### Goal attachment
 
-The router attaches an expanded goal before deployable swarm work (3+ steps, worker lanes, merges), while ephemeral one-shot prompts such as "clean up my disk" stay off the board (`agents/asuka.md:20-21`, `191`, `227-238`). Before `board_goal_set`, it preserves the raw prompt verbatim in `source_prompt`, strips conversational noise, states variance-reducing architectural decisions, extensibility constraints, `non_goals` and `open_gaps`, then passes `expanded: true` (`agents/asuka.md:231-238`). Both goal tools are main-only (`plugins/board/src/roles.js:13-35`, `plugins/board/src/tools/board.js:400-492`); `normalizeBoard` caps `source_prompt` at 4000 chars and `expansion` at 12 items / 200 chars per field (`plugins/board/src/tools/context.js`). The `[board] GOAL SUGGESTED` footer from `plugins/board/src/gates/goal-nudge.js` is advisory, never a hard refusal, and the frozen Goal Headline (`plugins/board/src/digest.js:101-118`, `plugins/board/src/hooks.js:328-347`) renders the exact headline plus ≤12 exact constraints, byte-stable per `goal.version`.
+The router attaches an expanded goal before deployable swarm work (3+ steps, worker lanes, merges), while ephemeral one-shot prompts such as "clean up my disk" stay off the board (`agents/asuka.md:27-28`, `191`, `227-238`). Before `board_goal_set`, it preserves the raw prompt verbatim in `source_prompt`, strips conversational noise, states variance-reducing architectural decisions, extensibility constraints, `non_goals` and `open_gaps`, then passes `expanded: true` (`agents/asuka.md:231-238`). Both goal tools are main-only (`plugins/board/src/roles.js:13-35`, `plugins/board/src/tools/board.js:400-492`); `normalizeBoard` caps `source_prompt` at 4000 chars and `expansion` at 12 items / 200 chars per field (`plugins/board/src/tools/context.js`). The `[board] GOAL SUGGESTED` footer from `plugins/board/src/gates/goal-nudge.js` is advisory, never a hard refusal, and the frozen Goal Headline (`plugins/board/src/digest.js:101-118`, `plugins/board/src/hooks.js:328-347`) renders the exact headline plus ≤12 exact constraints, byte-stable per `goal.version`.
 
 ## planner
 
@@ -74,7 +74,7 @@ It takes the reviewer seat on attach (`role: "reviewer"`), checks the worker's o
 
 Definition: `agents/researcher.md`.
 
-Read-only knowledge worker for one board task. Web access is allowed globally (`opencode.json:35-46`) and in its frontmatter (`agents/researcher.md:13-14`); planner and worker frontmatters set web tools to deny, and the reviewer frontmatter omits web entries (`agents/reviewer.md:7-22`). It may use `shell` for read-only commands, researches multi-round across web and code sources (maximum 5 search rounds before returning Partial), cites every finding with a fetch date, and returns an envelope with Sources, Findings, Leads, Confidence, Unresolved. It never writes files, never delegates.
+Read-only knowledge worker for one board task. Web access is allowed globally (`opencode.json:35-46`) and in its frontmatter (`agents/researcher.md:15-16`); planner and worker frontmatters set web tools to deny, and the reviewer frontmatter omits web entries (`agents/reviewer.md:7-22`). It may use `shell` for read-only commands, researches multi-round across web and code sources (maximum 5 search rounds before returning Partial), cites every finding with a fetch date, and returns an envelope with Sources, Findings, Leads, Confidence, Unresolved. It never writes files, never delegates.
 
 ## The header and `board_task_attach` protocol
 
@@ -92,7 +92,7 @@ The first tool call of every specialist is:
 board_task_attach(header="[<task-id>;<worktree-id>]")
 ```
 
-Reviewers pass `role: "reviewer"` as well (`agents/reviewer.md:31`). The call is idempotent, so a child calls it even when the board already auto-attached it. It binds the child to the board, moves it into the worktree, grants scoped write, seeds the board cursor, and the board posts `ACK`. A child never posts ACK itself. If attach fails, the child stops and posts `ASK` or returns the error.
+Reviewers pass `role: "reviewer"` as well (`agents/reviewer.md:35`). The call is idempotent, so a child calls it even when the board already auto-attached it. It binds the child to the board, moves it into the worktree, grants scoped write, seeds the board cursor, and the board posts `ACK`. A child never posts ACK itself. If attach fails, the child stops and posts `ASK` or returns the error.
 
 The router never calls `board_task_attach` on itself; it calls `board_attach(root)` once at session start.
 

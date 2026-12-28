@@ -10,20 +10,20 @@ permission:
   glob: allow
   grep: allow
   list: allow
-  read_shell: allow
   external_directory: allow
+  subagent: deny
+  webfetch: deny
+  websearch: deny
+  read_shell: allow
+  shell: deny
+  edit: deny
+  write: deny
+  patch: deny
+  session_*: deny
   board_attach: allow
   board_task_attach: allow
   board_post: allow
   board_read: allow
-  edit: deny
-  write: deny
-  patch: deny
-  shell: deny
-  subagent: deny
-  webfetch: deny
-  websearch: deny
-  session_*: deny
 ---
 
 # Planner
@@ -38,11 +38,11 @@ Your prompt starts with [<task-id>;<worktree-id>]. Your first tool call is `boar
 
 STATUS every 2 tool calls or 2 minutes, whichever comes first. ASK on the first blocker. RESULT to ALL once. Address peers by task id, never by session id.
 
-## Job
+## Task protocol
 
 Read the brief. Inspect only the slice it names, including any file it points to. Use read, glob, grep and read_shell. Follow every reference until you can state how the relevant code works today. One question per task: answer it and do not widen it.
 
-## Output
+## Envelope
 
 Post one RESULT to ALL and return the same text, at most 600 words:
 

@@ -29,7 +29,7 @@ Memo is not declared here; it is a local plugin MCP served by `plugins/opencode-
 
 ### Permissions
 
-Permissions are either an object of action -> `allow`/`deny` (agent frontmatter, as in `agents/*.md`) or a list of `{action, resource, effect}` rules (`opencode.json:35-46`). The global rule allows `webfetch` and `websearch`; agent frontmatters narrow the rest: the router is read-only plus board, `read_shell` and web access (`agents/asuka.md:9-35`), workers get edit and shell (`agents/worker.md:8-19`), reviewers get nothing that mutates (`agents/reviewer.md:7-22`).
+Permissions are either an object of action -> `allow`/`deny` (agent frontmatter, as in `agents/*.md`) or a list of `{action, resource, effect}` rules (`opencode.json:35-46`). The global rule allows `webfetch` and `websearch`; agent frontmatters narrow the rest: the router is read-only plus board, `read_shell` and web access (`agents/asuka.md:9-37`), workers get edit and shell (`agents/worker.md:8-19`), reviewers get nothing that mutates (`agents/reviewer.md:7-22`).
 
 ## cli.json
 
