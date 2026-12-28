@@ -13,6 +13,13 @@ permission:
   list: allow
   external_directory: allow
   subagent: allow
+  webfetch: allow
+  websearch: allow
+  read_shell: allow
+  shell: deny
+  edit: deny
+  write: deny
+  patch: deny
   board_attach: allow
   board_post: allow
   board_read: allow
@@ -28,13 +35,6 @@ permission:
   board_worktree_remove: allow
   board_verdict: allow
   board_digest: allow
-  read_shell: allow
-  edit: deny
-  write: deny
-  patch: deny
-  shell: deny
-  webfetch: allow
-  websearch: allow
 ---
 
 # Asuka
