@@ -354,12 +354,18 @@ export function boardReadTool(deps) {
       } catch {
         taskSummary = [];
       }
+      const participants = Array.isArray(board.participants) ? board.participants : [];
+      const cap = 50;
       const out = {
         messages: slice,
         cursor,
         hasMore,
-        participants: board.participants,
-        tasks: taskSummary,
+        participants: participants.slice(0, cap),
+        participant_count: participants.length,
+        participants_truncated: participants.length > cap,
+        tasks: taskSummary.slice(0, cap),
+        task_count: taskSummary.length,
+        tasks_truncated: taskSummary.length > cap,
       };
       return { content: okJson(out) };
     },
