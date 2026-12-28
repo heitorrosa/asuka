@@ -1,6 +1,6 @@
 import * as ui from "@opencode/ui"
 
-const AUTO_REFRESH_SECONDS = 5
+const AUTO_REFRESH_SECONDS = 12
 const COLUMNS = [
   { key: "ready", label: "Ready", statuses: ["ready", "queued"] },
   { key: "working", label: "Working", statuses: ["dispatching", "running", "idle"] },
@@ -36,10 +36,21 @@ const state = {
 
 let signal: any = null
 let disposed = false
+let cancelTimer: any = null
+
+function same(a: any, b: any): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
 
 function set(patch: Partial<typeof state>) {
-  Object.assign(state, patch)
-  signal?.Fire()
+  if (disposed) return
+  let changed = false
+  for (const [k, v] of Object.entries(patch)) {
+    if (same((state as any)[k], v)) continue
+    ;(state as any)[k] = v
+    changed = true
+  }
+  if (changed) signal?.Fire()
 }
 
 function shortId(id: any): string {
@@ -423,8 +434,11 @@ export function installBoardPanel(ctx: any) {
   const tabs = ctx.GetService("Tabs")
   let sessionId = ""
   disposed = false
+  cancelTimer = null
   ctx.Disposing?.Connect?.(() => {
     disposed = true
+    cancelTimer?.cancel?.()
+    cancelTimer = null
   })
 
   async function refresh() {
@@ -450,8 +464,9 @@ export function installBoardPanel(ctx: any) {
 
   function tick() {
     if (disposed) return
+    cancelTimer = null
     void refresh().finally(() => {
-      if (!disposed) task.delay(AUTO_REFRESH_SECONDS, tick)
+      if (!disposed) cancelTimer = task.delay(AUTO_REFRESH_SECONDS, tick)
     })
   }
 
@@ -508,5 +523,5 @@ export function installBoardPanel(ctx: any) {
   })
 
   void refresh()
-  task.delay(AUTO_REFRESH_SECONDS, tick)
+  if (!disposed) cancelTimer = task.delay(AUTO_REFRESH_SECONDS, tick)
 }
