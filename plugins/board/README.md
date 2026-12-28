@@ -193,7 +193,7 @@ values match the defaults.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `max_workers` | `8` | Maximum concurrently running tasks per caller (dispatch is staged from 3 toward 8). |
+| `max_workers` | `8` | Maximum concurrently running tasks per caller (independent lanes dispatch in parallel up to the cap). |
 | `max_attempts` | `2` | Attempts before `release` marks a task failed. |
 | `worktree_base` | `null` | Optional base directory for new worktrees. |
 | `auto_remove_done` | `false` | Reserved: auto-remove worktree when done. |
