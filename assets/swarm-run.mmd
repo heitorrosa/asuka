@@ -1,0 +1,19 @@
+sequenceDiagram
+    autonumber
+    participant You
+    participant asuka as asuka router
+    participant board as board root
+    participant worker as worker [t-abc#59;wt-t-abc]
+
+    You->>asuka: Fix the failing board test
+    asuka->>board: board_attach(root)
+    asuka->>board: board_post(INFO charter to ALL)
+    asuka->>board: board_goal_set(headline, constraints)
+    asuka->>board: board_task_create(worker, brief, files_touched)
+    board-->>asuka: task t-abc, header [t-abc#59;wt-t-abc]
+    asuka->>worker: subagent("[t-abc#59;wt-t-abc] Fix the failing board test")
+    worker->>board: board_task_attach("[t-abc#59;wt-t-abc]")
+    worker->>board: board_post(STATUS: running board tests)
+    worker->>board: board_post(RESULT: test fixed, checks pass)
+    asuka->>board: board_verdict(t-abc, done, evidence)
+    asuka->>board: board_merge(t-abc into main)
