@@ -353,7 +353,7 @@ export function taskListTool(deps) {
 export function taskResumeTool(deps) {
   return {
     name: "board_task_resume",
-    description: "Main only: move a stalled/failed/waiting/blocked task back to ready for a new attempt.",
+    description: "Main only: move a stalled/failed/waiting/blocked/review/cancelled task back to ready for a new attempt.",
     input: {
       type: "object",
       properties: {
@@ -440,7 +440,7 @@ async function callerIsMain(deps, root, caller) {
 export function taskVerdictTool(deps) {
   return {
     name: "board_verdict",
-    description: "Main only: mark a reviewed task done or send it back for rework, with evidence.",
+    description: "Main or the task's seated reviewer on review_state (main fallback when no reviewer is seated) may mark a reviewed task done or send it back for rework, with evidence.",
     input: {
       type: "object",
       properties: {

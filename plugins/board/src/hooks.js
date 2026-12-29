@@ -480,7 +480,8 @@ export async function registerHooks(ctx, deps) {
   };
 
   // Review debt visible to this session: its own review or reviews on tasks it
-  // dispatched. Rides board_* results, never a chat wake (see review_wake).
+  // dispatched. Rides board_* results; a chat wake is on by default
+  // (review_wake: true) and suppressed only when set to false.
   const reviewDebtLine = (root, sessionID) => {
     if (!root || !sessionID) return null;
     let all;
@@ -741,8 +742,8 @@ export async function registerHooks(ctx, deps) {
       log("notice failed", String((e && e.message) || e));
     }
     try {
-      // Review debt is buffered for the context hook so the nudge never appears
-      // as a chat message; review_wake (off by default) is the only chat path.
+      // Review debt is buffered for the context hook as a footer; review_wake
+      // (on by default) is the chat wake path, disabled only when set to false.
       if (
         event &&
         typeof event.tool === "string" &&

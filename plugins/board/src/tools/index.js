@@ -31,7 +31,7 @@ export function registerTools(editor, deps) {
   const config = deps.config || {};
 
   // Per-sender token bucket for board_post. Burst is the capacity and
-  // rate_limit_per_min is the refill rate; 0/absent disables the check.
+  // rate_limit_per_min is the refill rate; 0 disables the check (absent uses the 6/min, burst 3 defaults).
   const rateLimitPerMin = Number(config.rate_limit_per_min ?? 6);
   const rateLimitBurst = Number(config.rate_limit_burst ?? 3);
   const postBuckets = new Map();

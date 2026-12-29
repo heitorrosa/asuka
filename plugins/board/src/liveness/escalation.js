@@ -193,8 +193,8 @@ function reviewDebtText(ctx, root) {
 // the dispatcher sees the debt instead of a lane that will never act.
 export async function wakeReview(ctx, root, taskId) {
   const { tasks, wake } = ctx;
-  // Review wakes are opt-in: no chat wake by default; board_* results carry
-  // the debt footer instead (hooks.js). Text below stays for opt-in hosts.
+  // Review wakes are on by default; set review_wake:false to suppress the chat
+  // wake (board_* results still carry the debt footer from hooks.js).
   const cfg = (ctx && (ctx.cfg || ctx.config)) || {};
   if (cfg.review_wake !== true) return;
   if (typeof wake !== "function" || !taskId) return;

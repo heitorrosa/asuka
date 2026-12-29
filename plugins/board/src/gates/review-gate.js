@@ -4,7 +4,7 @@
 // Two actors are policed here:
 //  - a worker whose own task is parked in review (review_state requested|active)
 //    may still read and post, but not mutate the tree;
-//  - a reviewer seat may read, execute, post and verdict, but not mutate.
+//  - a reviewer seat may read, execute and verdict, but not mutate.
 
 import { pendingReviewsFor } from "./review-policy.js";
 
@@ -80,7 +80,7 @@ export function createReviewGate({ log } = {}) {
         if (typeof log === "function") log("review gate blocked reviewer", tool, "session", sid);
         return {
           block: true,
-          content: `[board] REVIEWER SEAT: ${tool} is not allowed. Read, execute, board_read, board_post, board_verdict only.`,
+          content: `[board] REVIEWER SEAT: ${tool} is not allowed. Read, execute, board_read, board_digest, board_task_list, board_task_metrics, board_verdict only.`,
         };
       }
       return undefined;
