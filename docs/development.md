@@ -22,7 +22,7 @@ Work is isolated per board task, not per file. A task owns a worktree (`git`, `s
 - Commit inside the worktree. Do not commit to a shared branch and do not merge from a worker.
 - Keep the lane branch until its result is integrated and its PR merges.
 
-On a machine where `~/.config/opencode` itself is the working repo and it is often dirty, lanes use `workspace: "direct"` with disjoint `files_touched` instead of worktrees (`agents/asuka.md:392`, `plugins/board/README.md:126-135`).
+On a machine where `~/.config/opencode` itself is the working repo and it is often dirty, lanes use `workspace: "direct"` with disjoint `files_touched` instead of worktrees (`agents/asuka.md:415`, `plugins/board/README.md:123-140`).
 
 ## Merging lanes
 
@@ -67,7 +67,7 @@ See [optimization-harness.md](optimization-harness.md) for the full layout, CLI 
 
 The harness is ONE cross-platform config; Windows and Linux are the same install, with no separate overlay:
 
-- `read_shell` verbs are universal on POSIX and Windows: `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `test -e|-f|-d|-s <path>`, the cmdlet aliases `Get-ChildItem`/`Get-Content`/`Get-Item`/`Test-Path`, `rg`, `node --check <file>` and `git` read subcommands run in-process with identical behavior, spawned with `shell:false`. It rejects `;`, `&&`, `||`, `|`, `>`, `>>`, `<`, backticks, `$()`, write verbs and `tail -f`; one command per call, 30s timeout, 32 KiB output cap.
+- `read_shell` splits read-only verbs the same way on POSIX and Windows: `ls`, `cat`, `head`, `tail`, `wc`, `stat`, `test -e|-f|-d|-s <path>` and the cmdlet aliases `Get-ChildItem`/`Get-Content`/`Get-Item`/`Test-Path` run in-process through `node:fs`; native `rg`, `node --check <file>` and `git` read subcommands (`status|diff|log|show|branch|rev-parse|ls-files|grep`) run via `spawn(shell:false)` with an argument array (`plugins/read-shell/allowlist.js:6-9`, `:13-15`, `:17-38`). It rejects `;`, `&&`, `||`, `|`, `>`, `>>`, `<`, backticks, `$()`, write verbs and `tail -f`; one command per call, 10s default / 30s max timeout, 32 KiB output cap (`plugins/read-shell/allowlist.js:89-144`).
 - `shell: bash` in `opencode.json` (where bash exists, on both OSes).
-- Paths derive from `os.homedir()`: board state defaults to `<home>/.local/share/opencode/board`, overridden by `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG`; temp files use `os.tmpdir()`.
+- Paths derive from `os.homedir()`: board state defaults to `<home>/.local/share/opencode/board`, overridden by `OPENCODE_BOARD_DIR` (`plugins/board/src/config.js`, `plugins/board/README.md:84-86`); `BOARD_ADMISSION_LOG` and `BOARD_HOOK_TRACE_LOG` override only the two log paths (`plugins/board/README.md:196-198`); temp files use `os.tmpdir()`.
 - The scripts are Python 3: run them with `python3` on POSIX and `python` on Windows.

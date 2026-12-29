@@ -16,7 +16,7 @@ The charter states the goal, the lanes, the slot limit, the integration target a
 
 ## 2. Planning swarm
 
-For anything touching 2+ files, an unfamiliar codebase, an ambiguous request or no written spec, the router runs planners before execution (`agents/asuka.md:233-243`):
+For anything touching 2+ files, an unfamiliar codebase, an ambiguous request or no written spec, the router runs planners before execution (`agents/asuka.md:264-274`):
 
 - Create 2-4 tasks with `agent: "planner"`, sliced by question (domain model, interfaces, tests and failure modes, constraints and prior art), with no dependencies between them.
 - Each brief names the questions, the files or areas to inspect, the required output format, and forbids edits.
@@ -100,7 +100,7 @@ The reviewer is a separate seat, never the worker: `board_task_attach` with `rol
 
 `max_workers` (default 8, `plugins/board/config.json:2`, overriding `plugins/board/src/config.js:11`) caps concurrently running tasks per caller; `dispatching` and `running` consume a slot (`plugins/board/src/tasks/rules.js:88`). Admission reserves the slot under the task lock, and a released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
 
-Dispatch ("Dispatch and admission" in `agents/asuka.md`): all independent lanes go out as parallel `subagent` calls in one turn, subject only to the board's `max_workers` slot cap and disjoint `files_touched` — no initial 3-worker stage and no ACK/STATUS precondition.
+Dispatch ("Dispatch and admission" in `agents/asuka.md:293-316`): all independent lanes go out as parallel `subagent` calls in one turn, subject only to the board's `max_workers` slot cap and disjoint `files_touched` — no initial 3-worker stage and no ACK/STATUS precondition. STATUS is due every 8 counted calls, mutating tools are blocked at 16 until `board_post` or `board_verdict` resets the window, with repeat nudges after 4 more counted calls (`plugins/board/config.json:17-18`, `plugins/board/src/gates/status-gate.js:6-36`, `:104`); `board_post` is limited to 6 posts/min with burst 3, and only `0` disables the check (`plugins/board/config.json:19-20`, `plugins/board/src/tools/index.js:34-53`).
 
 `experimental.subagent_depth` stays at 2 (`opencode.json:11`) so a master orchestrator can dispatch asukas that each spawn their own subagents under their own limit.
 
@@ -116,7 +116,7 @@ The router verifies before it trusts ("Verification with read_shell" in `agents/
 - re-run the acceptance command and compare counts,
 - confirm every mutation is inside the declared scope and the worktree.
 
-Then `board_verdict(task_id, "done" | "rework", evidence)`. Only the root or a session bound as main, or the task's seated reviewer, may verdict; the task's own worker never can (`plugins/board/src/tools/tasks.js:456-491`). On `rework`, `board_task_resume` starts the next attempt with the note. For `review_mode: subagent`, a reviewer task is created with `parent_task_id`, `kind: "review"` and `review_mode: "self"`, and the reviewer agent is dispatched; main assigns the seat by dispatching that reviewer with the header, and the reviewer claims it with `board_task_attach(role: "reviewer")`. A reviewer reports `REVIEWER DONE <R> for <T>` and the router posts verdicts on both tasks. A worker task is not done until the reviewer envelope is verified.
+Then `board_verdict(task_id, "done" | "rework", evidence)`. Only the root or a session bound as main, or the task's seated reviewer, may verdict; the task's own worker never can (`plugins/board/src/tools/tasks.js:456-491`). On `rework`, `board_task_resume` starts the next attempt with the note. For `review_mode: subagent`, a reviewer task is created with `parent_task_id`, `role: "reviewer"` as metadata and `review_mode: "self"`, and the reviewer agent is dispatched; main assigns the seat by dispatching that reviewer with the header, and the reviewer claims it with `board_task_attach(role: "reviewer")` (`plugins/board/src/tools/tasks.js:108-149`, `:130-139`). The bound reviewer seat permits reads plus `board_verdict` only, with no `board_post` (`plugins/board/src/roles.js:36-40`). A reviewer reports `REVIEWER DONE <R> for <T>` and the router posts verdicts on both tasks. A worker task is not done until the reviewer envelope is verified.
 
 Accepted lanes enter an integration queue. The router does not merge by hand: `board_merge(task_id, target?)` is main-only, requires the task to be `done`, refuses a dirty target, aborts on conflict and leaves the target untouched (`plugins/board/src/tools/worktrees.js:96-149`). After integration evidence, `board_worktree_remove` cleans the lane up. A lane is done only when its output is integrated.
 
@@ -126,13 +126,14 @@ Three checks shape a round:
 
 - **Review gate.** While a task sits in `review` with `review_state` `requested` or `active`, its worker is refused mutating tools with `[board] REVIEW REQUIRED`, and the seated reviewer is restricted to reads plus `board_verdict` (`plugins/board/src/gates/review-gate.js`).
 - **Status gate.** A session that goes `cadence_every_calls` (8) without a post is nudged, and blocked at `cadence_block_calls` (16) for mutating tools, with `[board] STATUS REQUIRED`; repeat nudges are throttled to once every four additional counted calls (`plugins/board/src/gates/status-gate.js`).
-- **Mention rule.** There is no separate mention gate in the source: `board_post` validates the recipient against the board participants and rejects an unknown one (`plugins/board/src/tools/board.js:226`). Address peers by task id, never by session id.
+- **Mention rule.** There is no separate mention gate in the source: `board_post` dedupes/unknown-recipient refusals require `board_read` first, and validates the recipient against the board participants (`plugins/board/src/tools/board.js:217-233`). Address peers by task id, never by session id.
 
 ## 10. Supervision
 
-- Poll `board_read` with a cursor; a post never wakes the router. `board_digest` shows the ready queue, running tasks and free slots.
+- Poll `board_read` with a cursor; `board_digest` shows the ready queue, running tasks and free slots. Direct ASK, HOLD or VETO posts to a task or session wake that target; posts to `main` or `ALL` do not wake (`plugins/board/src/tools/board.js:259-270`).
+- After a worker RESULT, poll `board_digest` and read the review debt footer: review debt is appended to context system text, not a wake on every RESULT (`plugins/board/src/hooks.js:142-166`, `:744-758`, `plugins/board/src/gates/review-policy.js:69-71`).
 - Liveness flags (`IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED`, `UNATTACHED`, `AWAIT_VERDICT`) are nudges, not verdicts.
-- A stale lane is steered once, then killed, then re-dispatched as a new task with a note pointing at the failed id. `board_task_resume` reopens a stalled, failed, waiting or blocked task.
+- A stale lane is steered once, then killed, then re-dispatched as a new task with a note pointing at the failed id. `board_task_resume` reopens a stalled, failed, waiting, blocked, review or cancelled task (`plugins/board/src/tools/tasks.js:354-384`).
 - An ASK is answered, or decided with the human, then resumed or cancelled. The router never debugs the blocker itself and never takes over the file.
 - Never leave two live sessions writing as the same task. A promoted fork keeps the old id as an alias only.
 - Persistence: a lane ends when its output is verified and integrated (`board_verdict` then `board_merge`), or when it is definitively blocked and reported with an ASK or a Failure RESULT naming the exact blocker; never abandon a live task silently.

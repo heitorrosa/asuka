@@ -17,10 +17,16 @@ second scheduler tick inside the plugin process.
   task.
 - **Liveness**: detects idle, looping, silent, unattached, and stalled sessions
   and nudges or escalates them.
-- **Gates**: the review gate forces a verdict after a reviewer finishes; the
-  status gate forces periodic `STATUS` posts while a worker mutates files. A
-  reviewer seat is always independent: a task's own worker session is refused
-  it, and the seat may only read and `board_verdict`.
+- **Gates**: the review gate forces a verdict while a task sits in `review` with
+  `review_state` `requested` or `active`; the status gate nudges at 8 counted
+  calls and blocks mutating tools at 16 until a post resets the window, with
+  repeat nudges after 4 more counted calls (`config.json:17-18`). A reviewer
+  seat is always independent: a task's own worker session is refused it, and
+  the bound role grants reads plus `board_verdict` only, with no `board_post`
+  (`src/roles.js:36-40`). Review debt rides a context footer after `board_*`
+  results (`src/hooks.js:142-166`, `:744-758`); the chat wake is on by default
+  (`review_wake: true`) and suppressed only when set to `false`
+  (`config.json:22`, `src/liveness/escalation.js:196-199`).
 - **Goal**: main-only `board_goal_set` / `board_goal_amend` store a versioned
   Goal Headline plus verbatim `source_prompt`, `expanded` and `expansion`
   (`architecture`, `non_goals`, `open_gaps`). A deterministic goal-nudge
@@ -205,8 +211,8 @@ values match the defaults.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `rate_limit_per_min` | `6` | Per-sender token refill rate (0 disables). |
-| `rate_limit_burst` | `3` | Per-sender token bucket capacity. |
+| `rate_limit_per_min` | `6` | Per-sender `board_post` token refill rate; only `0` disables the check, absent uses the default (`src/tools/index.js:34-53`). |
+| `rate_limit_burst` | `3` | Per-sender `board_post` token bucket capacity; absent uses the default. |
 | `pending_nudge_max` | `3` | Reserved: legacy escalation threshold (no chat wakes). |
 
 ### Logging
@@ -238,9 +244,13 @@ fixed.
 | Key | Default | Group | Meaning |
 | --- | --- | --- | --- |
 | `cadence_every_calls` | `8` | cadence | Counted tool calls before a `STATUS` nudge. |
-| `cadence_block_calls` | `16` | gate | Counted calls before the gate blocks. |
+| `cadence_block_calls` | `16` | gate | Counted calls before the gate blocks mutating tools (`edit`, `write`, `patch`, `shell`, `subagent`, `task`). |
 
-Repeat nudges are throttled to once every four additional counted calls.
+`board_*` tools and `subagent` are uncounted, `NO_COUNT` is
+`{read, grep, glob, list, read_shell}`, and `RESET_TOOLS` is
+`{board_post, board_verdict}` (`src/gates/status-gate.js:16-22`, `:90-96`).
+Repeat nudges are throttled to once every four additional counted calls
+(`src/gates/status-gate.js:103-104`).
 
 Reserved keys (`kill_stalled`, `auto_remove_done`, `nudge_mode`,
 `wake_cooldown_ms`) are accepted but not consumed by the current source. Treat

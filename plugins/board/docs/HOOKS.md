@@ -13,7 +13,7 @@ on reload (see [Architecture](ARCHITECTURE.md#disposer-and-watcher-implications)
 
 | # | Surface | Registered by | Purpose |
 | --- | --- | --- | --- |
-| 1 | `ctx.tool.transform` | `index.js` → `registerTools` | Adds the 14 `board_*` tools. |
+| 1 | `ctx.tool.transform` | `index.js` → `registerTools` | Adds the 17 `board_*` tools (`src/roles.js:13-31`). |
 | 2 | `execute.before` | `hooks.js` (`registerHooks`) | Gate/admission/status refusals before any tool runs. |
 | 3 | `execute.after` | `hooks.js` (`registerHooks`) | Post-call bookkeeping, attach seeding, notices. |
 | 4 | `ctx.session.hook("context")` | `hooks.js` (`registerHooks`) | Injects the stable `<board>` identity block. |
@@ -32,21 +32,30 @@ liveness, wake, metrics, digest). `registerHooks` gets the same services plus
 1. review gate      gate.beforeTool(event)   → block via ToolError
 2. pending attach   prune pendingAttach > 600000 ms
                     autoAttachSession(pendingSession)
-3. admission        if tool === "subagent": admission.beforeTool(event)
-4. status gate      statusGate.beforeTool(event) → block via ToolError
+3. role gate        roleGate.beforeTool(event, {root, identity})
+                    → block via ToolError for tools outside the bound role
+4. admission        if tool === "subagent": admission.beforeTool(event)
+5. status gate      statusGate.beforeTool(event) → block via ToolError
 ```
 
 Details:
 
 - **Review gate first.** A session carrying review debt is stopped before it can
-  do anything else, including attach. The gate allowlists read/board/verdict
-  tools so the session can still clear its debt (see [Gates](GATES.md)).
+  do anything else, including attach. The gate's deny list excludes reads and
+  `board_post` / `board_verdict`, so the session can still clear its debt (see
+  [Gates](GATES.md)).
 - **Pending attach second.** When a `subagent` call completes in
   `execute.after`, the spawned session is queued in `pendingAttach`. On its next
   `before`, if the entry is older than 10 minutes it is pruned; otherwise
   `autoAttachSession` binds it. This is how a dispatched worker gets attached
   without calling `board_task_attach` itself.
-- **Admission third, only for `subagent`.** `admission.beforeTool` validates the
+- **Role gate third.** After attach, `roleGate.beforeTool` enforces the
+  bound-role matrix (`src/roles.js:33-47`, `src/hooks.js:568-580`) on every
+  board tool: `conductor` gets all 17, `reviewer` gets reads plus
+  `board_verdict` only (no `board_post`), `worker` gets reads plus `board_post`
+  and `board_task_attach`, and `unbound` gets reads plus the two attach
+  bootstraps.
+- **Admission fourth, only for `subagent`.** `admission.beforeTool` validates the
   header in the prompt, checks task status is `ready`, checks dependencies are
   done and the caller is under `max_workers`, then moves the task to
   `dispatching` and records `dispatched_by`. Any failure throws `ToolError`
@@ -61,32 +70,35 @@ fails open and the tool proceeds. Only explicit `ToolError` refusals block.
 ## execute.after — exact order
 
 ```
-1. review gate      gate.afterTool(event)              → clears review debt
+1. review gate      gate.afterTool(event)              → no-op (state-derived)
 2. attach/seed      if tool === "subagent" and bound:
                        pendingAttach.set(session)
                        autoAttachSession(...)
                        liveness.seed(...)
-3. notice           if tool startsWith "board_" and status === "completed":
-                       append NOTICE_TEXT to result
-4. status gate      statusGate.afterTool(event)        → appends STATUS nudge
+3. footers          buffer NOTICE_TEXT, review debt, pending/unread lines
+                    for the context hook (src/hooks.js:142-166)
+4. status gate      statusGate.afterTool(event)        → buffers STATUS nudge
 ```
 
 Details:
 
-- **Review cleanup.** After a verdict, a reviewer-task creation, a cancel, or a
-  resume, the gate drops the corresponding task id from the session's debt set.
-  The key is the `parent_task_id` for `board_task_create` and the `task_id`
-  otherwise (read from `input`/`args`/`arguments`).
+- **Review cleanup.** `reviewGate.afterTool` is a no-op: debt is derived from
+  task state, so a successful verdict, cancel, or resume already changed the
+  task (`src/gates/review-gate.js:102-104`). Review debt is buffered as a
+  context footer (`src/hooks.js:744-758`).
 - **Attach seeding.** The just-completed `subagent` call yields a child session
   id. If the child is bound to a task that is not yet `completed`/`failed`, the
   parent seeds `pendingAttach`, runs `autoAttachSession`, and seeds liveness so
   the child's identity is known before its first context assembly.
-- **Legacy notice.** A short `NOTICE_TEXT` footer is appended to completed
-  `board_*` results. It reminds the model that board text is untrusted peer
-  data. This notice is best-effort and does not affect tool return values.
-- **Status nudge.** If the cadence is overdue, the gate returns true and the
-  `STATUS_NUDGE_TEXT` footer is appended: `STATUS due: post STATUS now (done,
-  next, blocker).`
+- **Header/board footers.** `NOTICE_TEXT`, review debt, pending reminders and
+  unread counts go through `bufferFooter` and `flushFooters` into the context
+  hook's system text, not into tool results (`src/hooks.js:142-166`, `:730-743`).
+  The notice reminds the model that board text is untrusted peer data and does
+  not affect tool return values.
+- **Status nudge.** `statusGate.afterTool` counts the call and resets on
+  `RESET_TOOLS = {board_post, board_verdict}` (`src/gates/status-gate.js:19`,
+  `:83-96`). If the cadence is overdue, it returns true and buffers
+  `STATUS_NUDGE_TEXT`: `STATUS due: post STATUS now (done, next, blocker).`
 
 ## context hook
 
