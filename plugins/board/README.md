@@ -225,7 +225,7 @@ fixed.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `nudge_mode` | `"quiet"` | Reserved: nudge delivery style. |
-| `nudge_after_ms` | `180000` | Quiet time before the first liveness nudge. |
+| `nudge_after_ms` | `3 minutes` | Quiet time before the first liveness nudge. |
 | `stall_idle_ms` | `300000` | Idle age that flags a session as stalled. |
 | `stall_board_ms` | `600000` | Board silence that flags an active task. |
 | `unattached_ms` | `120000` | Grace before an unattached active task is flagged. |
@@ -238,10 +238,9 @@ fixed.
 | Key | Default | Group | Meaning |
 | --- | --- | --- | --- |
 | `cadence_every_calls` | `8` | cadence | Counted tool calls before a `STATUS` nudge. |
-| `cadence_every_ms` | `180000` | cadence | Elapsed time before a `STATUS` nudge. |
-| `cadence_repeat_ms` | `60000` | cadence | Minimum gap between nudges. |
 | `cadence_block_calls` | `16` | gate | Counted calls before the gate blocks. |
-| `cadence_block_ms` | `360000` | gate | Elapsed time before the gate blocks. |
+
+Repeat nudges are throttled to once every four additional counted calls.
 
 Reserved keys (`kill_stalled`, `auto_remove_done`, `nudge_mode`,
 `wake_cooldown_ms`) are accepted but not consumed by the current source. Treat
