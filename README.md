@@ -53,7 +53,7 @@ Generated from [assets/swarm-run.mmd](assets/swarm-run.mmd) with the `mermaid-to
 You: "Fix the failing board test"
 board_attach(root)
 board_post(INFO, to: ALL, body: "[charter] ...")
-board_goal_set(headline, constraints)
+board_goal_set(headline, constraints, source_prompt, expanded: true)
 board_task_create(agent: "worker", files_touched, brief)  ->  [t-abc;wt-t-abc]
 subagent(prompt: "[t-abc;wt-t-abc]\nFix the failing board test")
 board_task_attach("[t-abc;wt-t-abc]")   # child's first call
