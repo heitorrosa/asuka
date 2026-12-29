@@ -28,37 +28,21 @@ export function createStatusGate({ config = {}, log } = {}) {
   const state = new Map();
   const cfg = {
     everyCalls: Number(config.cadence_every_calls) || 0,
-    everyMs: Number(config.cadence_every_ms) || 0,
     blockCalls: Number(config.cadence_block_calls) || 0,
-    blockMs: Number(config.cadence_block_ms) || 0,
-    repeatMs: Number(config.cadence_repeat_ms) || 0,
   };
 
-  function baseline(task, now) {
-    return Number(task && (task.last_post_at || task.started_at || task.created_at)) || now;
-  }
-
   // Returns the live entry, resetting it when last_post_at moved forward.
-  function entryFor(sessionID, task, now) {
+  function entryFor(sessionID, task) {
     const postAt = Number(task && task.last_post_at) || 0;
     let e = state.get(sessionID);
     if (!e) {
-      e = {
-        calls: 0,
-        lastPostAt: baseline(task, now),
-        lastNudgeAt: 0,
-        blocked: false,
-        nudgeCalls: 0,
-        seenPostAt: postAt,
-      };
+      e = { calls: 0, blocked: false, nudgeCalls: 0, seenPostAt: postAt };
       state.set(sessionID, e);
       return e;
     }
     if (postAt > e.seenPostAt) {
-      // A real board post on this task: reset the clock and lift the block.
+      // A real board post on this task: reset the call count and lift the block.
       e.calls = 0;
-      e.lastPostAt = postAt;
-      e.lastNudgeAt = 0;
       e.nudgeCalls = 0;
       e.blocked = false;
       e.seenPostAt = postAt;
@@ -68,21 +52,12 @@ export function createStatusGate({ config = {}, log } = {}) {
     return e;
   }
 
-  function overdue(e, now) {
-    const elapsed = now - e.lastPostAt;
-    return (
-      (cfg.everyCalls > 0 && e.calls >= cfg.everyCalls) ||
-      (cfg.everyMs > 0 && elapsed >= cfg.everyMs)
-    );
+  function overdue(e) {
+    return cfg.everyCalls > 0 && e.calls >= cfg.everyCalls;
   }
 
-  function blockDue(e, now) {
-    const elapsed = now - e.lastPostAt;
-    return (
-      e.blocked ||
-      (cfg.blockCalls > 0 && e.calls >= cfg.blockCalls) ||
-      (cfg.blockMs > 0 && elapsed >= cfg.blockMs)
-    );
+  function blockDue(e) {
+    return e.blocked || (cfg.blockCalls > 0 && e.calls >= cfg.blockCalls);
   }
 
   // before: refuse a mutating tool while the session's task is blocked.
@@ -94,9 +69,8 @@ export function createStatusGate({ config = {}, log } = {}) {
     const tool = lastSegment(event.tool);
     if (!MUTATING.has(tool)) return undefined;
 
-    const now = Date.now();
-    const e = entryFor(sessionID, task, now);
-    if (!blockDue(e, now)) return undefined;
+    const e = entryFor(sessionID, task);
+    if (!blockDue(e)) return undefined;
     e.blocked = true;
     if (typeof log === "function") log("status gate blocked", tool, "session", sessionID, "task", task.id);
     return {
@@ -111,32 +85,24 @@ export function createStatusGate({ config = {}, log } = {}) {
     const sessionID = String(event.sessionID || "");
     if (!sessionID) return false;
 
-    const now = Date.now();
-    const e = entryFor(sessionID, task, now);
+    const e = entryFor(sessionID, task);
     const tool = lastSegment(event.tool);
     if (RESET_TOOLS.has(tool)) {
       e.calls = 0;
-      e.lastPostAt = now;
-      e.lastNudgeAt = 0;
       e.nudgeCalls = 0;
       e.blocked = false;
     }
     const counted = !tool.startsWith("board_") && tool !== "subagent" && !NO_COUNT.has(tool);
     if (counted) e.calls += 1;
 
-    if (!overdue(e, now)) {
-      if (blockDue(e, now) && !NOT_BLOCKING.has(String(task.status || ""))) e.blocked = true;
+    if (!overdue(e)) {
+      if (blockDue(e) && !NOT_BLOCKING.has(String(task.status || ""))) e.blocked = true;
       return false;
     }
 
-    // Repeat at most once per cadence_repeat_ms AND 4 additional counted calls.
-    const canRepeat =
-      e.lastNudgeAt === 0 ||
-      ((cfg.repeatMs <= 0 || now - e.lastNudgeAt >= cfg.repeatMs) &&
-        e.calls - e.nudgeCalls >= 4);
-    if (!canRepeat) return false;
+    // Repeat at most once after 4 additional counted calls.
+    if (e.nudgeCalls !== 0 && e.calls - e.nudgeCalls < 4) return false;
 
-    e.lastNudgeAt = now;
     e.nudgeCalls = e.calls;
     return true;
   }

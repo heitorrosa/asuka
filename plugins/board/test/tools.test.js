@@ -401,10 +401,7 @@ test("real board_post to ALL with no task_id resets the status gate", async () =
   const gate = createStatusGate({
     config: {
       cadence_every_calls: 2,
-      cadence_every_ms: 0,
       cadence_block_calls: 2,
-      cadence_block_ms: 0,
-      cadence_repeat_ms: 60000,
     },
     log: () => {},
   });

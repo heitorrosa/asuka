@@ -8,10 +8,7 @@ const SID = "ses_gate_order";
 
 const STATUS_CFG = {
   cadence_every_calls: 3,
-  cadence_every_ms: 0,
-  cadence_block_calls: 0,
-  cadence_block_ms: 1,
-  cadence_repeat_ms: 60000,
+  cadence_block_calls: 1,
 };
 
 function dueTask(over = {}) {
@@ -95,7 +92,9 @@ test("review debt allows read and resolution tools", () => {
 test("status gate blocks a running task with no review debt", () => {
   const { review, status } = gates();
   const decide = chain(review, status);
-  const verdict = decide({ sessionID: SID, tool: "edit", input: {} }, dueTask());
+  const task = dueTask();
+  status.afterTool({ sessionID: SID, tool: "shell", status: "completed" }, task);
+  const verdict = decide({ sessionID: SID, tool: "edit", input: {} }, task);
   assert.equal(verdict.gate, "status");
   assert.match(verdict.content, /STATUS REQUIRED: t-order/);
 });
@@ -119,7 +118,6 @@ test("terminal status bypasses both gates", () => {
 test("no pending review and status not due: nothing blocks", () => {
   const { review, status } = gates();
   const decide = chain(review, status);
-  // Future started_at keeps elapsed negative, so the 1ms block cadence never fires.
-  const fresh = dueTask({ started_at: Date.now() + 60000, created_at: Date.now() });
-  assert.equal(decide({ sessionID: SID, tool: "edit", input: {} }, fresh), undefined);
+  // No counted calls yet, so the call-based status gate does not block.
+  assert.equal(decide({ sessionID: SID, tool: "edit", input: {} }, dueTask()), undefined);
 });
