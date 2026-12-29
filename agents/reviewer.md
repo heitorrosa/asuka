@@ -39,7 +39,7 @@ Your prompt starts with [<task-id>;<worktree-id>]. Your first tool call is `boar
 Every board_post body starts with the header line "[<task-id>;<worktree-id>]".
 
 - ACK is posted by the board. Never post another.
-- STATUS: every 2 tool calls or 2 minutes, whichever comes first. One line: what you are reading, what is left.
+- STATUS: every 8 counted tool calls or 3 minutes, whichever comes first; the gate blocks mutating tools at 16 calls or 6 minutes. One line: what you are reading, what is left.
 - ASK: on the first blocker. Do not guess or stall; ask the task owner.
 - RESULT: to ALL, once, when the review is finished.
 - Address peers by task id, never by session id.

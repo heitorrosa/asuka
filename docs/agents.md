@@ -51,7 +51,7 @@ Its output is one RESULT to ALL, at most 600 words, with fixed sections: Facts (
 
 Definition: `agents/worker.md`.
 
-The implementation lane. It gets `edit` and `shell` (plus reads and `external_directory`), and loses `subagent`, web tools and `session_*`. Its first call is `board_task_attach(header)`; it works inside exactly one worktree, for exactly one board task, posts STATUS every 2 tool calls or 2 minutes, commits inside the worktree, and returns one 300-word RESULT envelope to ALL:
+The implementation lane. It gets `edit` and `shell` (plus reads and `external_directory`), and loses `subagent`, web tools and `session_*`. Its first call is `board_task_attach(header)`; it works inside exactly one worktree, for exactly one board task, posts STATUS every 8 counted tool calls or 3 minutes, whichever comes first (the gate blocks mutating tools at 16 calls or 6 minutes), commits inside the worktree, and returns one 300-word RESULT envelope to ALL:
 
 ```
 Status: Success | Failure | Conditional
@@ -98,7 +98,7 @@ The router never calls `board_task_attach` on itself; it calls `board_attach(roo
 
 ## Board etiquette shared by the specialists
 
-- STATUS every 2 tool calls or 2 minutes, whichever comes first.
+- STATUS every 8 counted tool calls or 3 minutes, whichever comes first; the gate blocks mutating tools at 16 calls or 6 minutes.
 - ASK on the first blocker, to `main` or to the task that owns the interface.
 - Address peers by task id, never by session id.
 - RESULT to ALL once, when the work is done or definitively failed.
