@@ -91,10 +91,9 @@ callers and returns `[]`.
 
 ## Status gate
 
-`createStatusGate({ config, log })` enforces a reporting cadence: a worker that
-keeps mutating files must post `STATUS` periodically. Config keys:
-`cadence_every_calls`, `cadence_every_ms`, `cadence_block_calls`,
-`cadence_block_ms`, `cadence_repeat_ms`.
+`createStatusGate({ config, log })` enforces a reporting cadence by counted tool
+calls: a worker that keeps mutating files must post `STATUS` periodically. Config
+keys: `cadence_every_calls`, `cadence_block_calls`.
 
 State per session:
 
@@ -117,13 +116,13 @@ So inspection and board traffic are free; real work and shell cost calls.
 A nudge is due when:
 
 ```
-calls >= cadence_every_calls  OR  (now - lastPostAt) >= cadence_every_ms
+calls >= cadence_every_calls
 ```
 
 A block is due when (mutating tool, not already paid):
 
 ```
-calls >= cadence_block_calls  OR  (now - lastPostAt) >= cadence_block_ms
+calls >= cadence_block_calls
 ```
 
 ### Block rule
@@ -153,8 +152,8 @@ status gate*). This handles the common "broadcast a status" case.
 
 ### Nudge throttle
 
-A nudge is emitted at most once per `cadence_repeat_ms` **and** only after at
-least 4 additional counted calls since the last nudge, whichever is stricter.
+A nudge is emitted at most once per 4 additional counted calls since the last
+nudge.
 After a nudge, `nudgeCalls` is recorded. Once the session posts, the counters
 clear and the cycle restarts. Nudges are advisory footers, not refusals; the
 block is the hard stop.
@@ -189,7 +188,7 @@ The gate tests encode the contract:
 - A reviewer seat is refused tree edits and task mutation, but may verdict.
 - Status counts only real work, never `board_*`, `subagent`, or `NO_COUNT`
   reads.
-- The block fires at `cadence_block_calls`/`cadence_block_ms`, not before.
+- The block fires at `cadence_block_calls`, not before.
 - A real board post resets the cadence, including `ALL` with no `task_id`.
 - Two sessions keep independent counters.
 - Terminal statuses (`review`/`done`/…) bypass the status gate.

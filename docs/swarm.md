@@ -125,7 +125,7 @@ Accepted lanes enter an integration queue. The router does not merge by hand: `b
 Three checks shape a round:
 
 - **Review gate.** While a task sits in `review` with `review_state` `requested` or `active`, its worker is refused mutating tools with `[board] REVIEW REQUIRED`, and the seated reviewer is restricted to reads plus `board_verdict` (`plugins/board/src/gates/review-gate.js`).
-- **Status gate.** A session that goes `cadence_every_calls` (8) or `cadence_every_ms` (180000) without a post is nudged, and blocked at 16 calls or 360000 ms for mutating tools, with `[board] STATUS REQUIRED` (`plugins/board/src/gates/status-gate.js`).
+- **Status gate.** A session that goes `cadence_every_calls` (8) without a post is nudged, and blocked at `cadence_block_calls` (16) for mutating tools, with `[board] STATUS REQUIRED`; repeat nudges are throttled to once every four additional counted calls (`plugins/board/src/gates/status-gate.js`).
 - **Mention rule.** There is no separate mention gate in the source: `board_post` validates the recipient against the board participants and rejects an unknown one (`plugins/board/src/tools/board.js:226`). Address peers by task id, never by session id.
 
 ## 10. Supervision
