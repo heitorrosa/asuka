@@ -9,6 +9,7 @@ test("defaults come from config.json with a single per-caller budget", () => {
   assert.equal(DEFAULT_CONFIG.max_workers, 8);
   const config = loadConfig({});
   assert.equal(config.max_workers, 8);
+  assert.equal(config.review_wake, true);
 });
 
 test("state board dir defaults under ~/.local/share/opencode/board", () => {

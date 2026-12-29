@@ -71,6 +71,7 @@ test("context object role=reviewer refuses mutation and allows reads", () => {
     const out = g.beforeTool({ sessionID: SID, tool }, ctx);
     assert.equal(out.block, true, tool);
     assert.match(out.content, /REVIEWER SEAT/, tool);
+    assert.doesNotMatch(out.content, /board_post/, tool);
   }
   for (const tool of ["read", "execute", "board_read", "board_post", "board_verdict", "board_task_attach"]) {
     assert.equal(g.beforeTool({ sessionID: SID, tool }, ctx), undefined, tool);
