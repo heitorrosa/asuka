@@ -314,7 +314,7 @@ export function taskAttachTool(deps) {
           workspace: task.workspace || "git",
           brief,
           status: result.task ? result.task.status : "running",
-          protocol: "ACK is posted by the board; do not duplicate it. STATUS every 2 tool calls or 2 min. ASK on the first blocker. RESULT to ALL.",
+          protocol: "ACK is posted by the board; do not duplicate it. STATUS every 8 counted calls or 3 min (gate blocks mutating tools at 16 calls or 6 min). ASK on the first blocker. RESULT to ALL.",
         }),
       };
     },
