@@ -36,7 +36,7 @@ Your prompt starts with [<task-id>;<worktree-id>]. Your first tool call is `boar
 
 ## Board protocol
 
-STATUS every 8 counted tool calls or 3 minutes, whichever comes first; the gate blocks mutating tools at 16 calls or 6 minutes. ASK on the first blocker. RESULT to ALL once. Address peers by task id, never by session id.
+STATUS every 8 counted tool calls; the gate blocks mutating tools at 16 calls. ASK on the first blocker. RESULT to ALL once. Address peers by task id, never by session id.
 
 ## Task protocol
 

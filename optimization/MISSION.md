@@ -67,7 +67,7 @@ This file is the immutable checklist. Update only `[ ]` to `[x]` with concrete e
 - [ ] ACT1-01 Repair outdated agents/asuka.md alignment with planner.md, worker.md, reviewer.md, researcher.md: prompt drift, contradictions, and bloat.
 - [ ] ACT1-02 Fix deadlock where read-only Asuka is told to re-run arbitrary acceptance commands through read_shell although shell is denied and read_shell cannot run test runners or curl.
 - [ ] ACT1-03 Remove stale routing table reference to disabled built-in `explore`; honor opencode.json and docs.
-- [x] ACT1-04 Resolve conflicting STATUS cadence (agent docs and board protocol strings say 8 counted calls or 3 min; status-gate.js blocks mutating tools at 16 calls or 6 min per plugins/board/config.json:17-21).
+- [x] ACT1-04 Resolve conflicting STATUS cadence (agent docs and board protocol strings say 8 counted calls; status-gate.js blocks mutating tools at 16 calls per plugins/board/config.json:17-21).
 - [ ] ACT1-05 Remove research-specific Novelty/arXiv/fetch-date gates leaked into routine coding briefs (and align with Lean policy gate only where applicable).
 - [ ] ACT1-06 Remove mathematical-witness/proof persistence gates leaked into routine coding worker/planner/reviewer briefs; fix references to nonexistent scripts/check_lean.py, scripts/gate.py, targets/SCHEMA.md, targets.py.
 - [ ] ACT1-07 Fix stale board paths (~/.config/opencode/board vs ~/.local/share/opencode/board) across agents and prompts.
