@@ -5,10 +5,7 @@ import { createStatusGate, STATUS_NUDGE_TEXT } from "../src/gates/status-gate.js
 
 const CFG = {
   cadence_every_calls: 3,
-  cadence_every_ms: 0,
   cadence_block_calls: 2,
-  cadence_block_ms: 0,
-  cadence_repeat_ms: 60000,
 };
 
 function task(over = {}) {
@@ -112,22 +109,16 @@ test("two sessions isolated", () => {
   assert.equal(g.beforeTool({ sessionID: "ses_b", tool: "edit", input: {} }, tb), undefined);
 });
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-test("nudge fires on the time threshold", async () => {
-  const g = gate({ cadence_every_calls: 0, cadence_every_ms: 20 });
-  const t = task({ started_at: Date.now(), created_at: Date.now() - 1000, last_post_at: 0 });
+test("repeat nudge fires after 4 further counted calls", () => {
+  const g = gate();
+  const t = task();
   assert.equal(call(g, t), false);
-  await sleep(40);
+  assert.equal(call(g, t), false);
   assert.equal(call(g, t), true);
-});
-
-test("block fires on the time threshold", async () => {
-  const g = gate({ cadence_every_calls: 0, cadence_block_calls: 0, cadence_block_ms: 20 });
-  const t = task({ started_at: Date.now(), created_at: Date.now() - 1000, last_post_at: 0 });
-  assert.equal(g.beforeTool({ sessionID: "ses_a", tool: "edit", input: {} }, t), undefined);
-  await sleep(40);
-  assert.equal(g.beforeTool({ sessionID: "ses_a", tool: "edit", input: {} }, t).block, true);
+  assert.equal(g._state.get("ses_a").nudgeCalls, 3);
+  for (let i = 0; i < 3; i++) assert.equal(call(g, t), false);
+  assert.equal(call(g, t), true);
+  assert.equal(g._state.get("ses_a").nudgeCalls, 7);
 });
 
 test("namespaced board_post resets the count", () => {
