@@ -8,22 +8,28 @@ validation failures.
 
 Common behavior:
 
-- **Rate limit.** Each sender has a token bucket (`rate_limit_per_min` refill,
-  `rate_limit_burst` capacity; `0` disables). Exceeding it returns a normal
-  error JSON, not a crash.
+- **Rate limit.** Each sender has a `board_post` token bucket
+  (`rate_limit_per_min` refill, `rate_limit_burst` capacity; defaults 6/min and
+  burst 3, only `0` disables the check, absent uses the defaults;
+  `src/tools/index.js:34-53`). Exceeding it returns a normal error JSON, not a
+  crash.
 - **Root resolution.** Most tools resolve the caller's root from `bind.json`,
   the in-memory `rootCache`, `OPENCODE_BOARD_ROOT`, then by walking the session
   `parentID` chain (max 16). An unbound session with no derivable root is
   refused.
-- **Authorization.** `board_reset`, `board_task_resume`, `board_task_cancel`,
-  and `board_merge` require an authorized caller (`isCallerAuthorized`: the
-  root session, a bound participant, or a session of a task under the root).
+- **Authorization.** The bound-role matrix (`src/roles.js:13-47`) grants the
+  whole surface only to `conductor` (the board root / main session):
+  `board_reset`, `board_task_resume`, `board_task_cancel` and `board_merge`
+  are conductor-only there, with additional `isCallerAuthorized` checks.
   `board_goal_set` and `board_goal_amend` are main-only
   (`senderOf(root, sessionID) === "main"`, `conductor` in `src/roles.js`).
-  `board_verdict` is narrower: the root/main session, a reviewer seated on the
-  task, or main as a fallback when review is `requested` and no reviewer is
-  seated; a task's own worker is refused. Other tools are available to any
-  bound participant.
+  `board_verdict` allows the root/main session, a reviewer seated on the task,
+  or main as a fallback when review is `requested` and no reviewer is seated;
+  a task's own worker is refused (`src/tools/tasks.js:465-496`). Other tools
+  are available per the bound role: `reviewer` gets reads plus `board_verdict`
+  and no `board_post`, `worker` gets reads plus `board_post` and
+  `board_task_attach`, and `unbound` gets reads plus the two attach bootstraps
+  (`src/roles.js:33-47`, `src/hooks.js:570-579`).
 - **Advisory goal footer.** `goalNudgeText({ goal, tool, input, status })` in
   `src/gates/goal-nudge.js` appends `[board] GOAL SUGGESTED` to `execute.after`
   footers after deployable board actions (`board_task_create` with `agent`
@@ -176,9 +182,7 @@ Create a task, write its brief, and pre-create its worktree.
 | `files_touched` | no | string[] | Declared write scope. |
 | `workspace` | no | string | `git`, `read`, `direct`, or `shadow`. |
 | `shell` | no | boolean | Allow shell in the worker. |
-| `parent_task_id` | no | string | Parent for a reviewer task. |
-| `kind` | no | string | `task` (default) or `review`. |
-| `review_of` | no | string | Task being reviewed. |
+| `parent_task_id` | no | string | Parent for a reviewer task (metadata only). |
 | `review_mode` | no | string | `self` or `subagent`. |
 
 - **Returns:** `{ task_id, worktree_id, header, status, brief, workspace }`.
@@ -186,8 +190,9 @@ Create a task, write its brief, and pre-create its worktree.
 - **Side effects:** writes the brief file, creates the task record (`ready`
   unless deps are incomplete, then `queued`), claims/pre-creates the worktree.
 - **Who:** router/main (any bound participant that can create tasks).
-- **Failure:** invalid title, absolute or traversal brief path, review-of-review
-  (`REVIEW DEPTH`), unknown workspace.
+- **Failure:** invalid title, absolute or traversal brief path, unknown
+  workspace; only the fields above are accepted
+  (`src/tools/tasks.js:108-149`, `test/tasks.test.js:155-172`).
 
 ---
 
@@ -274,8 +279,9 @@ Re-queue a stuck task.
 | `note` | no | string | Optional note for the new attempt. |
 
 - **Returns:** updated task.
-- **Side effects:** task must be `stalled`, `failed`, `waiting`, `blocked`, or
-  `review`; moves to `ready`, increments `attempts`, clears `session_id`.
+- **Side effects:** task must be `stalled`, `failed`, `waiting`, `blocked`,
+  `review`, or `cancelled`; moves to `ready`, increments `attempts`, clears
+  `session_id` (`src/tools/tasks.js:354-384`).
 - **Who:** main only.
 - **Failure:** wrong status or unauthorized.
 
@@ -351,11 +357,14 @@ Record the router's verdict on a reviewed task.
   `rework` → status `ready`, `attempts + 1`, clears `session_id`, records
   `last_verdict`. The task leaves `review`, so the review gate's derived debt
   clears.
-- **Who:** the root/main session, a reviewer seated on the task
-  (`reviewer_session_id` / `reviewer_session_ids`), or main as a fallback when
-  `review_state` is `requested` and no reviewer is seated. A task's own worker
-  is always refused. A non-main caller may only verdict when the review is
-  `active` (or `requested` in `self` mode / the main fallback).
+- **Who:** the tool description states main or the task's seated reviewer on
+  `review_state` (main fallback when no reviewer is seated)
+  (`src/tools/tasks.js:443`). Enforcement allows the root/main session, a
+  reviewer seated on the task (`reviewer_session_id` / `reviewer_session_ids`),
+  or main as a fallback when `review_state` is `requested` and no reviewer is
+  seated; a task's own worker is always refused. A non-main caller may only
+  verdict when the review is `active` (or `requested` in `self` mode / the main
+  fallback) (`src/tools/tasks.js:465-496`).
 - **Failure:** unauthorized caller, unknown verdict, task not in `review`, or
   no verdict due for the current `review_state`.
 

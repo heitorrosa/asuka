@@ -35,13 +35,15 @@ edit, write, patch, shell, subagent, task,
 board_task_create, board_task_resume, board_task_cancel
 ```
 
-Everything else is allowed by this gate, including `board_read`,
-`board_verdict`, `board_digest`, and the read/execute tools. The bound-role
-matrix (`src/roles.js`) is narrower than the gate for the seat: it grants reads
-plus `board_verdict` only, so `board_post`, `board_task_attach` (role
-switching), `board_merge`, and `board_task_create` are refused there too. The
-seat itself is refused to a task's own worker sessions (self-review): only an
-independent session may review.
+The refusal text names the tools this gate allows: `Read, execute, board_read,
+board_digest, board_task_list, board_task_metrics, board_verdict only`
+(`src/gates/review-gate.js:83`). The bound-role matrix (`src/roles.js:36-40`,
+`src/hooks.js:570-579`) is narrower than the gate for the seat: it grants reads
+plus `board_verdict` only, so the reviewer seat has no `board_post`, no
+`board_task_attach` (role switching), no `board_merge`, and no
+`board_task_create` (`test/roles.test.js:84-102`, `:196-201`). The seat itself
+is refused to a task's own worker sessions (self-review): only an independent
+session may review.
 
 ### Worker debt (`role === "worker"`)
 
@@ -98,7 +100,7 @@ keys: `cadence_every_calls`, `cadence_block_calls`.
 State per session:
 
 ```
-{ calls, lastPostAt, lastNudgeAt, blocked, nudgeCalls, seenPostAt }
+{ calls, blocked, nudgeCalls, seenPostAt }
 ```
 
 ### What counts
@@ -169,11 +171,15 @@ The review gate takes over at that point.
 
 ## Interaction and ordering
 
-Both gates run in `execute.before`, in this order: review gate, admission
-(dispatch only, `subagent`/`task`), then status gate. A session can be in review
-debt and status debt at once; review wins because it is checked first. The
-review gate only blocks its deny list, which excludes `board_post`, so clearing
-one does not require passing the other. Neither gate mutates task status.
+`execute.before` runs the review gate, pending attach, the bound `roleGate`
+(`src/hooks.js:568-580`), admission (dispatch only, `subagent`/`task`), then
+the status gate. A session can be in review debt and status debt at once; review
+wins because it is checked first. The review gate only blocks its deny list,
+which excludes `board_post`, and the status gate's `RESET_TOOLS` is
+`{board_post, board_verdict}` (`src/gates/status-gate.js:19`), so clearing one
+does not require passing the other. Neither gate mutates task status: the review
+gate's `afterTool` is a no-op because verdict/cancel/resume already changed the
+task (`src/gates/review-gate.js:102-104`).
 
 ## Test invariants
 

@@ -21,7 +21,7 @@ Seventeen tools are registered by the `tool.transform` hook (`plugins/board/src/
 | `board_task_attach` | tasks | Mandatory first call of a dispatched child; binds, moves, seeds. |
 | `board_task_list` | tasks | Compact task table. |
 | `board_task_metrics` | tasks | Counters, tokens, cost, stall state. |
-| `board_task_resume` | tasks | New attempt for a stalled, failed, waiting or blocked task. |
+| `board_task_resume` | tasks | New attempt for a stalled, failed, waiting, blocked, review or cancelled task. |
 | `board_task_cancel` | tasks | Stop the session; keep or purge the worktree. |
 | `board_worktree_remove` | tasks | Explicit worktree cleanup. |
 | `board_merge` | tasks | Integrate a lane's worktree. |
@@ -47,7 +47,7 @@ The normal path:
 2. Admission on `subagent` moves it through `dispatching` to `running` and reserves a slot.
 3. The worker posts STATUS/ASK/RESULT. On RESULT the task enters `review` and `review_state` becomes `requested` or `active`.
 4. `board_verdict(done)` closes it as `done`; `rework` returns it to a new attempt. `max_attempts` (default 2) bounds retries before a release marks it `failed`.
-5. `board_task_resume` reopens a stalled, failed, waiting or blocked task; `board_task_cancel` stops it.
+5. `board_task_resume` reopens a stalled, failed, waiting, blocked, review or cancelled task; `board_task_cancel` stops it (`plugins/board/src/tools/tasks.js:354-384`).
 
 The same lifecycle as a state machine. `promoteReady` is what moves `queued` lanes once their dependencies are `done`; it runs on the one-second scheduler tick (`plugins/board/src/scheduler.js:69-74`) and after a `done` verdict (`plugins/board/src/tools/tasks.js:504-508`). A released slot either returns the task to `ready` for another attempt or marks it `failed` once `max_attempts` is spent (`plugins/board/src/tasks/index.js:480-494`).
 
@@ -79,7 +79,7 @@ stateDiagram-v2
 
 `idle` is the short pause between a worker finishing its turn and the RESULT that flips the task to `review`; it is not a terminal state. `dispatching` and `running` are the only statuses that consume a worker slot (`plugins/board/src/tasks/rules.js:88`).
 
-Tasks may also carry a `parent_task_id`, a `kind` (`review`) and a `review_mode` (`none`, `self`, `subagent`). The review seat fields, `review_state` (`none`, `requested`, `active`, `verdict_sent`, `rework`) and the attempt log are maintained by the task service (`rules.js:23-24`, `133-145`, `230-280`).
+Tasks may also carry a `parent_task_id`, a `role` (`"reviewer"` as metadata only; permissions come from the bound session) and a `review_mode` (`self`, `subagent`). `board_task_create` has `additionalProperties: false`; only the declared schema fields are accepted (`plugins/board/src/tools/tasks.js:108-149`, `:130-139`, `plugins/board/test/tasks.test.js:155-172`). The review seat fields, `review_state` (`none`, `requested`, `active`, `verdict_sent`, `rework`) and the attempt log are maintained by the task service (`rules.js:23-24`, `133-145`, `230-280`).
 
 ## Worktrees
 
@@ -114,9 +114,9 @@ The GUI (`plugins/gui`) displays the goal layer read-only: its `"gui".snapshot` 
 
 Two independent modules: `src/gates/review-gate.js` (stateless; derives debt from task state each call) and `src/gates/status-gate.js` (per-session state). Both fail open on internal error (`plugins/board/docs/GATES.md:1-13`).
 
-**Review gate.** Debt exists while a task is `review` and `review_state` is `requested` or `active`. A worker holding debt is refused `edit`, `write`, `patch`, `shell`, `subagent`, `task`, `board_task_create`, `board_task_resume` and `board_task_cancel` with `[board] REVIEW REQUIRED: <ids>`. A seated reviewer is refused the same list with `[board] REVIEWER SEAT: ...`; the bound-role matrix grants the seat reads plus `board_verdict` only. A task's own worker session is refused the seat (no self-review). Debt disappears when the verdict, cancel, resume or rework changes the task; there is no wake-text arming step.
+**Review gate.** Debt exists while the caller's own task is `review` and `review_state` is `requested` or `active`. A worker holding debt is refused `edit`, `write`, `patch`, `shell`, `subagent`, `task`, `board_task_create`, `board_task_resume` and `board_task_cancel` with `[board] REVIEW REQUIRED: <ids>`; the `MUTATING` deny list excludes `board_post` and `board_verdict` (`plugins/board/src/gates/review-gate.js:23-33`, `:89-99`). A seated reviewer is refused the same list with `[board] REVIEWER SEAT: ...`; the bound-role matrix grants the seat reads plus `board_verdict` only and no `board_post` (`plugins/board/src/roles.js:36-40`). A task's own worker session is refused the seat (no self-review). Debt disappears when the verdict, cancel, resume or rework changes the task; there is no wake-text arming step.
 
-**Status gate.** Per session it counts tool calls since the last post and nudges at `cadence_every_calls` (8). It blocks at `cadence_block_calls` (16), but only for mutating tools (`edit`, `write`, `patch`, `shell`, `subagent`, `task`) on a non-terminal task, with `[board] STATUS REQUIRED: <id>. Post STATUS via board_post, then continue.` Reads and `board_*` tools are not counted or blocked. Repeat nudges are throttled to once every four additional counted calls; terminal tasks are exempt.
+**Status gate.** Per session it counts tool calls since the last post and nudges at `cadence_every_calls` (8). It blocks at `cadence_block_calls` (16), but only for mutating tools (`edit`, `write`, `patch`, `shell`, `subagent`, `task`) on a non-terminal task, with `[board] STATUS REQUIRED: <id>. Post STATUS via board_post, then continue.` `board_*` tools and `subagent` are not counted, and `NO_COUNT = {read, grep, glob, list, read_shell}` is not counted or blocked (`plugins/board/src/gates/status-gate.js:16-22`, `:95`). Repeat nudges are throttled to once every four additional counted calls (`:104`); terminal tasks are exempt.
 
 Hook order on `execute.before` is review gate, pending attach/admission, then status gate.
 

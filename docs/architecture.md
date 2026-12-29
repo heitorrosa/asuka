@@ -93,7 +93,7 @@ Declared in `opencode.json` under `mcp.servers` (`opencode.json:50-65`), exactly
 | `grep_app` | `https://mcp.grep.app` | GitHub code search |
 | `composio` | `https://connect.composio.dev/mcp` | Composio tool integrations |
 
-Memo is a separate local plugin MCP (`plugins/opencode-memo/index.js:32-35`, default `http://localhost:8000/mcp`); it is not in `opencode.json`. The router reaches MCP tools through Code Mode: the `execute` tool exposes them as namespaces, and `search` inside execute finds a tool by name.
+Memo is a separate local plugin MCP (`plugins/opencode-memo/plugin.js:32-35`, default `MEMO_ENDPOINT` `http://localhost:8000/mcp` with Bearer `MEMO_TOKEN`); it is not in `opencode.json`. With the local server attached, the router reaches its 8 MCP tools through Code Mode: `execute` → `search({query:"memo"})` → `tools.memo_<tool>` (`agents/asuka.md:74-87`, `optimization/harness/memo_stub.py:24-33`); `skill_create` is registered plugin-side (`plugins/opencode-memo/hooks.js:296-348`). When the local server is not running or the token is rejected, `onSessionStart` warns and returns `{stale:true,warning}` while the frozen orientation block still renders; the session fails open, but persistent reads/writes and `skill_sync` are unavailable until the server starts and memo remains the valid durable store (`plugins/opencode-memo/hooks.js:273-289`, `plugins/opencode-memo/plugin.js:49-55`, `:76-83`).
 
 ## Plugins
 
@@ -102,7 +102,7 @@ Memo is a separate local plugin MCP (`plugins/opencode-memo/index.js:32-35`, def
 | `board` | coordination: messages, tasks, worktrees, gates, liveness, digest |
 | `gui` | V2 `plugin.toml` GUI board panel and cache status (contract 1.22, read-only; frozen Goal Headline block, `GOAL SUGGESTED` advisory, `goal_stale` badge) |
 | `opencode-memo` | local plugin MCP for memo (`http://localhost:8000/mcp` default): `skill_create` tool, orientation block, reminders |
-| `read-shell` | `read_shell`, an allowlisted read-only POSIX-style shell tool for the router (32 KiB/30 s cap, no pipes or redirects) |
+| `read-shell` | `read_shell`, an allowlisted read-only POSIX-style command tool for the router (in-process `node:fs` verbs plus `spawn(shell:false)` native `rg`/`git`/`node --check`, 10s default / 30s max timeout, 32 KiB cap, no pipes or redirects) |
 | `reload` | `reload` tool: schedules a detached `opencode service restart` with a 30 s cooldown lock (`plugins/reload/README.md:1-68`) |
 | `sessions` | session listing, reading, metrics, prompting and promoting |
 | `vision` | describes image attachments for text-only models via a hidden vision session |

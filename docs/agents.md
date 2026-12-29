@@ -13,7 +13,7 @@ Definition: `agents/asuka.md`.
 
 `asuka` is the prime agent (`default_agent` in `opencode.json`). Its job is to plan, create tasks and briefs, run planner swarms, dispatch workers by header, verify envelopes, post verdicts, integrate and report once. It never edits code and never merges.
 
-Read-only is enforced by permission, not by habit (`agents/asuka.md:9-37`): `edit`, `write`, `patch` and `shell` are denied, while `webfetch` and `websearch` are allowed globally (`opencode.json:35-46`) and in the router's frontmatter (`agents/asuka.md:16-17`); reading tools, `subagent`, every board tool and `read_shell` are allowed. `read_shell` is therefore the router's only command path, and it is an allowlisted read-only shell (see `docs/architecture.md`). Workers hold the write permissions; the router does not.
+Read-only is enforced by permission, not by habit (`agents/asuka.md:9-37`): `edit`, `write`, `patch` and `shell` are denied, while `webfetch` and `websearch` are allowed globally (`opencode.json:35-46`) and in the router's frontmatter (`agents/asuka.md:16-17`); reading tools, `subagent`, 15 of the 17 registered board tools and `read_shell` are allowed (`agents/asuka.md:23-37`, `:199`). `board_task_attach` is child-only (`:209`) and `board_merge` is main/operator-only (`:215`), so neither is permitted for asuka, and integration belongs to main or the operator (`:243`). `read_shell` is therefore the router's only command path, and it is an allowlisted read-only shell (see `docs/architecture.md`). Workers hold the write permissions; the router does not.
 
 The router's fixed routing policy ("Delegation routing" in `agents/asuka.md`):
 
@@ -24,7 +24,6 @@ The router's fixed routing policy ("Delegation routing" in `agents/asuka.md`):
 | Recovery or config edits outside a git project | `worker` with `workspace: direct` |
 | Code review | `reviewer` |
 | Web research, literature, prior art | `researcher` |
-| Fast file lookup and codebase search | `explore` (built-in) |
 | Anything without a specialist | `general` (built-in) |
 
 Every delegation is a board task first ("Delegation routing" in `agents/asuka.md`):
@@ -37,7 +36,7 @@ There is no headerless specialist path. Even `explore` and `researcher` get a ta
 
 ### Goal attachment
 
-The router attaches an expanded goal before deployable swarm work (3+ steps, worker lanes, merges), while ephemeral one-shot prompts such as "clean up my disk" stay off the board (`agents/asuka.md:27-28`, `191`, `227-238`). Before `board_goal_set`, it preserves the raw prompt verbatim in `source_prompt`, strips conversational noise, states variance-reducing architectural decisions, extensibility constraints, `non_goals` and `open_gaps`, then passes `expanded: true` (`agents/asuka.md:231-238`). Both goal tools are main-only (`plugins/board/src/roles.js:13-35`, `plugins/board/src/tools/board.js:400-492`); `normalizeBoard` caps `source_prompt` at 4000 chars and `expansion` at 12 items / 200 chars per field (`plugins/board/src/tools/context.js`). The `[board] GOAL SUGGESTED` footer from `plugins/board/src/gates/goal-nudge.js` is advisory, never a hard refusal, and the frozen Goal Headline (`plugins/board/src/digest.js:101-118`, `plugins/board/src/hooks.js:328-347`) renders the exact headline plus ≤12 exact constraints, byte-stable per `goal.version`.
+The router attaches an expanded goal before deployable swarm work (3+ steps, worker lanes, merges), while ephemeral one-shot prompts such as "clean up my disk" stay off the board (`agents/asuka.md:27-28`, `:243`, `:245-252`). Before `board_goal_set`, it preserves the raw prompt verbatim in `source_prompt`, strips conversational noise, states variance-reducing architectural decisions, extensibility constraints, `non_goals` and `open_gaps`, then passes `expanded: true` (`agents/asuka.md:245-250`). Both goal tools are main-only (`plugins/board/src/roles.js:13-35`, `plugins/board/src/tools/board.js:400-492`); `normalizeBoard` caps `source_prompt` at 4000 chars and `expansion` at 12 items / 200 chars per field (`plugins/board/src/tools/context.js`). The `[board] GOAL SUGGESTED` footer from `plugins/board/src/gates/goal-nudge.js` is advisory, never a hard refusal, and the frozen Goal Headline (`plugins/board/src/digest.js:101-118`, `plugins/board/src/hooks.js:328-347`) renders the exact headline plus ≤12 exact constraints, byte-stable per `goal.version`.
 
 ## planner
 
@@ -66,7 +65,7 @@ Open questions belong under Edge-Cases; a failed run includes the exact failing 
 
 Definition: `agents/reviewer.md`.
 
-The cold verifier: read-only, in a distinct task and session from the work it reviews. Allowed: `read`, `glob`, `grep`, `list`, and `board_attach` / `board_task_attach` / `board_post` / `board_read`. Everything that mutates is denied, including `shell` and `external_directory`.
+The cold verifier: read-only, in a distinct task and session from the work it reviews. Its frontmatter allows `read`, `glob`, `grep`, `list`, `board_attach`, `board_task_attach`, `board_post` and `board_read`, while denying `shell`, `edit`, `write`, `patch`, `subagent` and `external_directory` (`agents/reviewer.md:9-26`). The bound reviewer seat is narrower: it permits reads plus `board_verdict` only, denying `board_post`, `board_task_attach`, `board_merge` and task lifecycle tools (`plugins/board/src/roles.js:36-40`, `plugins/board/test/roles.test.js:31-63`, `:84-102`, `:196-201`).
 
 It takes the reviewer seat on attach (`role: "reviewer"`), checks the worker's output against the brief and acceptance evidence under the review gate (`plugins/board/src/gates/review-gate.js`), and returns a structured read-only envelope starting with `REVIEWER DONE <R> for <T>`. It never edits, never delegates and never reviews its own reviewer.
 

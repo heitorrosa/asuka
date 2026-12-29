@@ -50,8 +50,8 @@ Every candidate runs in a dedicated git worktree or sandbox copy with its own is
 
 - `OPENCODE_CONFIG_DIR`
 - `OPENCODE_BOARD_DIR`
-- `BOARD_ADMISSION_LOG`
-- `BOARD_HOOK_TRACE_LOG`
+- `BOARD_ADMISSION_LOG` (log-path override only)
+- `BOARD_HOOK_TRACE_LOG` (log-path override only)
 - memo test endpoint and state
 
 The live config is never destabilized: candidate mutations to agents, plugins, skills, hooks, `opencode.json` or `acp.jsonc` stay inside the sandbox. Board state is per root (`<root>.json`, `<root>.tasks.json`, `<root>.metrics/`) and the environment path overrides above follow [configuration.md](configuration.md) and [board.md](board.md). Memo keeps its single-writer contract through its own tools ([memory.md](memory.md)); the sandbox uses its own test endpoint/state via `optimization/harness/memo_stub.py`.
@@ -95,7 +95,7 @@ A candidate is gated against the current best baseline on both the development a
 The optimizer must preserve the harness invariants recorded in `optimization/MISSION.md` (INV-01 through INV-12) and the contracts in the docs:
 
 - `asuka` remains the sole primary router and `default_agent`, with no write, edit, patch or shell permission. Never grant those; it keeps reads, `read_shell`, `subagent` and board coordination, and the global `webfetch`/`websearch` allow in `opencode.json:35-46` applies to the router. The optimization harness itself is advisory/research tooling and grants no permissions ([agents.md](agents.md), [configuration.md](configuration.md)).
-- Never weaken `plugins/read-shell`: universal in-process verbs, `shell:false`, one command per call, 30s timeout, 32 KiB output cap, no pipes, chains, redirects or mutating verbs ([architecture.md](architecture.md), [development.md](development.md)).
+- Never weaken `plugins/read-shell`: read-only `node:fs` verbs in-process plus native `rg`, `git` read subcommands and `node --check` via `spawn(shell:false)`, one command per call, 10s default / 30s max timeout, 32 KiB output cap, no pipes, chains, redirects or mutating verbs (`plugins/read-shell/allowlist.js:6-9`, `:13-15`, `:17-38`; [architecture.md](architecture.md), [development.md](development.md)).
 - Specialist roles and permission matrices stay intact: planner read-only, worker scoped to one isolated worktree, reviewer cold read-only seat with no self-review, researcher web specialist, general fallback. Built-in `build`, `plan` and `explore` remain disabled ([agents.md](agents.md), [configuration.md](configuration.md)).
 - All delegation uses a board task first, the verbatim `[<task-id>;<worktree-id>]` header on the first prompt line, and `board_task_attach(header)` as the first call. Never use `opencode run` or a headerless dispatch ([agents.md](agents.md), [swarm.md](swarm.md), [board.md](board.md)).
 - Review-gate, status-gate, verdict authorization (never the task's own worker), main-only `board_merge`, and worktree isolation stay intact ([board.md](board.md), [swarm.md](swarm.md)).
@@ -130,6 +130,6 @@ After convergence, shift from the active hillclimb cadence to low-frequency regr
 - [agents.md](agents.md) - agent roles, permissions and the header / attach protocol.
 - [board.md](board.md) - board tools, tasks, gates, verdicts, merge and per-root state.
 - [swarm.md](swarm.md) - dispatch protocol end to end.
-- [memory.md](memory.md) - memo single-writer, skills, soul and tools.
+- [memory.md](memory.md) - memo single-writer, skills, memories and tools.
 - [configuration.md](configuration.md) - config fields, MCP servers, permissions and cross-platform notes.
 - `optimization/MISSION.md`, `optimization/STATE.md`, `optimization/audit/step0-coverage.md` - campaign control files.
