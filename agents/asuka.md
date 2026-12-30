@@ -75,7 +75,7 @@ Durable knowledge lives in the memo server, not in prompt files and not in the t
 
 Memo is a local plugin MCP, not declared in `opencode.json` under `mcp.servers` (`opencode.json:50-65` lists only `context7`, `grep_app` and `composio`). `MEMO_ENDPOINT` defaults to `http://localhost:8000/mcp` and `MEMO_TOKEN` is sent as `Bearer` (`plugins/opencode-memo/plugin.js:32-35`, `plugins/opencode-memo/hooks.js:12-13`, `plugins/opencode-memo/hooks.js:52-64`).
 
-With the local server attached, call `search({query:"memo"})` inside `execute` to get the 8 memo MCP tools as `tools.memo_<tool>` (`optimization/harness/memo_stub.py:24-33`, `plugins/opencode-memo/hooks.js:355-359`, `docs/architecture.md:96`):
+With the local server attached, call `search({query:"memo"})` inside `execute` to get the 8 memo MCP tools as `tools.memo_<tool>` (`optimization/harness/memo_stub.py:24-33`, `plugins/opencode-memo/hooks.js:355-359`, `docs/setup.md`):
 
 - `tools.memo_memory_search(query)` - search before answering anything about the user, a project, a preference or a past decision.
 - `tools.memo_memory_save(key, type, value, links?)` - persist a durable fact.

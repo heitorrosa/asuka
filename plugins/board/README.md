@@ -55,7 +55,7 @@ src/tools/          one handler group per file
 Importers name the owning module directly; there are no compatibility shim
 files for `liveness`, `admission`, or `tasks`. Design and equivalence rules are
 in
-[docs/superpowers/specs/2026-11-30-board-split-design.md](docs/superpowers/specs/2026-11-30-board-split-design.md).
+[docs/board.md](../../docs/board.md).
 
 ## Install / load path
 

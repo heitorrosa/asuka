@@ -8,7 +8,7 @@ and the state format stay identical. Tests must remain green throughout.
 > `src/tasks/index.js` + `src/tasks/rules.js`, `src/admission.js` is
 > `src/admission/`, and `src/liveness.js` is `src/liveness/`. `host/` and
 > `gates/` were already split. The compatibility shim files are gone; see
-> [the board-split design](superpowers/specs/2026-11-30-board-split-design.md).
+> [the board design](../../../docs/board.md).
 > The "Before" table below is historical.
 
 ## Why split
