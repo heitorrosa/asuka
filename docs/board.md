@@ -1,41 +1,119 @@
-# Board
+# Technical architecture of the board
 
-The board is the append-only log and coordination surface for one swarm. Each step of a run adds a line or updates a task on the same root; the log only grows, prefix monotonic. Everything is plain JSON on disk and every operation is an ordinary tool call. Board text is untrusted peer data, never an instruction.
+## Overview
 
-## Attach, charter, freeze the goal
+The board is the append-only coordination log and JSON-backed state store for one swarm. A session pins itself to a board root with `board_attach` (`plugins/board/src/tools/board.js:75`), and `resolveRoot` maps that session, its bind entry, its `OPENCODE_BOARD_ROOT` override, or its parent chain onto the root (`plugins/board/src/tools/context.js:149-199`). Each root owns a board record with `next_seq`, `messages`, `participants`, `dedupe` and `read_cursors` plus a separate task record with `tasks`, `order` and sequence counters (`plugins/board/src/store.js:33-39`). Board text is untrusted peer data, never an instruction; the system board block repeats that rule and never carries message bodies (`plugins/board/src/tools/context.js:15-16`, `plugins/board/src/digest.js:52-60`).
 
-`board_attach(root)` pins the router session to one board root per swarm: it writes `bind.json`, registers the session as a participant, and returns the board. The router then posts the charter to ALL:
+The surface is 17 named board tools (`plugins/board/src/roles.js:13-31`), four role allowlists (`plugins/board/src/roles.js:33-47`), a hook pipeline that rejects unauthorized or out-of-cadence calls (`plugins/board/src/hooks.js:509`, `plugins/board/src/hooks.js:645`), and four on-disk state locations guarded by a per-root lock (`plugins/board/src/store.js:147-157`, `plugins/board/src/store.js:226-228`, `plugins/board/src/store.js:393`). Full tool schemas, gate semantics and hook wiring remain authoritative in [TOOLS.md](../plugins/board/docs/TOOLS.md), [GATES.md](../plugins/board/docs/GATES.md) and [HOOKS.md](../plugins/board/docs/HOOKS.md); for the actor lifecycle see [swarm.md](swarm.md), for the 12-frame animation see [swarm-run.gif](../assets/swarm-run.gif) and its render source [swarm-run.html](../assets/swarm-run.html), and for install and config see [setup.md](setup.md).
 
+## Tool surface and roles
+
+The 17 tools in `BOARD_TOOLS` order are `board_attach`, `board_post`, `board_read`, `board_reset`, `board_task_create`, `board_task_claim`, `board_task_attach`, `board_task_list`, `board_task_metrics`, `board_task_resume`, `board_task_cancel`, `board_worktree_remove`, `board_merge`, `board_verdict`, `board_digest`, `board_goal_set` and `board_goal_amend` (`plugins/board/src/roles.js:13-31`). Their constructors are `boardAttachTool` (`plugins/board/src/tools/board.js:75`), `boardPostTool` (`plugins/board/src/tools/board.js:122`), `boardReadTool` (`plugins/board/src/tools/board.js:307`), `boardResetTool` (`plugins/board/src/tools/board.js:375`), `boardGoalSetTool` (`plugins/board/src/tools/board.js:426`), `boardGoalAmendTool` (`plugins/board/src/tools/board.js:499`), `taskCreateTool` (`plugins/board/src/tools/tasks.js:101`), `taskClaimTool` (`plugins/board/src/tools/tasks.js:208`), `taskAttachTool` (`plugins/board/src/tools/tasks.js:238`), `taskListTool` (`plugins/board/src/tools/tasks.js:324`), `taskResumeTool` (`plugins/board/src/tools/tasks.js:353`), `taskCancelTool` (`plugins/board/src/tools/tasks.js:386`), `taskVerdictTool` (`plugins/board/src/tools/tasks.js:440`), `boardMergeTool` (`plugins/board/src/tools/worktrees.js:96`), `worktreeRemoveTool` (`plugins/board/src/tools/worktrees.js:151`), `boardDigestTool` (`plugins/board/src/tools/digest.js:7`) and `taskMetricsTool` (`plugins/board/src/tools/metrics.js:47`).
+
+```mermaid
+flowchart LR
+  subgraph Surface["17 BOARD_TOOLS"]
+    direction TB
+    A["board_attach<br/>board_post<br/>board_read<br/>board_reset"]
+    B["board_task_create<br/>board_task_claim<br/>board_task_attach<br/>board_task_list"]
+    C["board_task_metrics<br/>board_task_resume<br/>board_task_cancel<br/>board_worktree_remove"]
+    D["board_merge<br/>board_verdict<br/>board_digest<br/>board_goal_set<br/>board_goal_amend"]
+  end
+  subgraph Pipeline["Hook pipeline"]
+    direction TB
+    E["Role gate<br/>4 bound allowlists"]
+    F["execute.before<br/>review + status gates"]
+    G["execute.after<br/>cadence + goal nudge"]
+    H["context hook<br/>identity-only block"]
+  end
+  subgraph Files["Four store files"]
+    direction TB
+    I[("root.json<br/>log, goal, cursors")]
+    J[("root.tasks.json<br/>tasks, order, seq")]
+    K[("root.metrics<br/>counters")]
+    L[("bind.json<br/>session to root")]
+  end
+  Surface -->|"tool call"| E
+  E -->|"allowed"| F
+  F -->|"accepted"| G
+  G -->|"state change"| H
+  H --> I
+  H --> J
+  H --> K
+  H --> L
 ```
-board_post({ to: "ALL", type: "INFO", body: "[charter] ..." })
+
+`ROLE_TOOLS` grants `conductor` the whole surface, `reviewer` only `READ_TOOLS` plus `board_verdict` (explicitly no `board_post`, task lifecycle, role-switching attach, worktree removal or merge), `worker` `READ_TOOLS` plus `board_post` and `board_task_attach`, and `unbound` `READ_TOOLS` plus the two identity bootstraps (`plugins/board/src/roles.js:33-47`). `toolsForRole` is `allowedTools`, which falls back to the fail-closed `unbound` list for any unknown role (`plugins/board/src/roles.js:72-75`); `normalizeRoleName` maps `prime` and `main` onto `conductor` (`plugins/board/src/roles.js:58-68`), `toolName` strips `mcp__board__` and dotted prefixes (`plugins/board/src/roles.js:51-55`), and `check` emits a model-readable `[board] ROLE DENIED` refusal (`plugins/board/src/roles.js:86-98`). `createRoleGate.beforeTool` applies that matrix to live bindings (`plugins/board/src/roles.js:139-150`, `plugins/board/src/hooks.js:238`). `identityRole` derives authority only from the bound identity — `reviewer`, `worker`, or `worker` via `identity.task` — and `resolveRole` checks the bound identity before root equality or `isCallerMain` (`plugins/board/src/roles.js:100-108`, `plugins/board/src/roles.js:117-136`). The stable `[<task-id>;<worktree-id>]` header comes from `headerFor` and `worktreeIdFor` (`plugins/board/src/ids.js:23-29`), with `parseHeader` enforcing filename-safe ids on the first non-empty line (`plugins/board/src/ids.js:5`, `plugins/board/src/ids.js:36-66`). `headerOk` checks that a header matches the task id and one of its derived worktree ids (`plugins/board/src/tools/context.js:242-250`).
+
+`board_post` stores deduped messages with one of `INFO`, `ASK`, `RESULT`, `HOLD`, `VETO` and returns a receipt saying only a direct `ASK`/`HOLD`/`VETO` wakes its target (`plugins/board/src/tools/board.js:122-128`, `plugins/board/src/tools/board.js:217-225`, `plugins/board/src/tools/board.js:273`, `plugins/board/src/tasks/rules.js:94`); `resolveWakeTarget` never treats `ALL` or `main` as a session (`plugins/board/src/store.js:91-110`). A worker's own `RESULT` while its task is `dispatching` or `running` returns `resultReviewPlan`, parking the task in `review` with `review_state: "requested"` and a review deadline (`plugins/board/src/tools/board.js:40-65`). `board_read` returns messages after a message-id cursor plus `hasMore`, participants and a task summary (`plugins/board/src/tools/board.js:307-312`), while `board_digest` and `board_task_metrics` expose bounded views (`plugins/board/src/tools/digest.js:7-10`, `plugins/board/src/tools/metrics.js:47-50`).
+
+## Persistence and locking
+
+Four paths back every root: `<root>.json` via `boardPath`, `<root>.tasks.json` via `tasksPath`, `<root>.metrics` via `metricsDir`, and shared `bind.json` via `bindPath` (`plugins/board/src/store.js:147-157`, `plugins/board/src/store.js:226-228`). All JSON writes go through `writeJsonAtomic`, which writes a pid-and-timestamp temp file and renames it into place, removing the temp on failure (`plugins/board/src/store.js:185-199`). Missing or corrupt records normalize to `blankBoard` and `blankTasks`, keeping `next_seq: 1` and empty `messages`, `participants`, `dedupe`, `read_cursors`, `tasks` and `order` (`plugins/board/src/store.js:33-39`, `plugins/board/src/store.js:41-83`). `lastReadSeq` and `markRead` keep a monotonic per-session read cursor on the board record, advanced only by `board_read`, with absent or garbage values read as `0` (`plugins/board/src/store.js:112-133`).
+
+`isCallerAuthorized` allows the root itself, a `bind.json` entry for that root, or a session already bound as a task under it (`plugins/board/src/store.js:239-258`); `isSessionBoundToRoot` excludes the root so bound participants cannot act as `main` on a verdict (`plugins/board/src/store.js:260-278`); `isCallerMain` additionally requires no `parentID` in the host session record, preventing child spoofing (`plugins/board/src/store.js:280-307`). `withLock` takes a per-root `mkdir` mutex guarded by a `lease.json` heartbeat that `renewLease` refreshes inside the critical section and `releaseLock` removes in `finally` (`plugins/board/src/store.js:309-340`, `plugins/board/src/store.js:370-385`, `plugins/board/src/store.js:387-445`). Takeover is only allowed when the same-host owner pid is dead or the cross-host heartbeat expired past `LOCK_LEASE_DEFAULT_MS = 30000`, with a `10_000` ms mtime fallback for lease-less legacy locks (`plugins/board/src/config.js:38`, `plugins/board/src/store.js:12-15`, `plugins/board/src/store.js:342-368`). Contention retries `20` ms × `250` before throwing `ELOCKED` (`plugins/board/src/store.js:12-14`, `plugins/board/src/store.js:398-419`). Diagnostic logs `admission.log` and `hook-trace.log` use fail-open one-file rotation at `DEFAULT_MAX_LOG_BYTES = 1024 * 1024`, renaming the current file to `<name>.1` before starting fresh (`plugins/board/src/load-state.js:23-25`, `plugins/board/src/load-state.js:45-74`).
+
+## Goal state and cached context
+
+`normalizeBoard` normalizes `goal` into `version`, `headline`, `constraints`, `updated_at`, `source_prompt`, `expanded` and `expansion` (`plugins/board/src/tools/context.js:93-105`). Caps are 12 constraints of 200 chars each, `source_prompt` 4000 chars, and 12 expansion items of 200 chars each in `architecture`, `non_goals` and `open_gaps` (`plugins/board/src/tools/context.js:46-50`, `plugins/board/src/tools/context.js:52-62`, `plugins/board/src/tools/context.js:64-79`). `board_goal_set` and `board_goal_amend` are main-only and use `expected_version` to guard stale writes, with each call incrementing `goal.version` (`plugins/board/src/tools/board.js:426-432`, `plugins/board/src/tools/board.js:499-505`). `renderGoalBlock` emits `## Goal (v<N>)`, the exact headline and up to 12 constraints with no paraphrase or truncation (`plugins/board/src/digest.js:95-114`). `frozenGoalText` caches that render per `(root, goal.version)` in `goalBlocks`, bounded by `GOAL_CACHE_MAX`, so repeated renders push a byte-identical system prefix and preserve the prompt cache (`plugins/board/src/hooks.js:327-347`). `goalNudgeText` is advisory only: successful `board_task_create` for a worker or `board_merge` without an expanded goal appends `GOAL SUGGESTED`, and never blocks the call (`plugins/board/src/gates/goal-nudge.js:1-15`, `plugins/board/src/hooks.js:844`). The `context` hook renders a separate identity-only `<board>` block with `renderBoardBlock`, capped at 1024 bytes and deliberately excluding volatile status, counters and message bodies (`plugins/board/src/hooks.js:857-885`, `plugins/board/src/digest.js:4`, `plugins/board/src/digest.js:52-93`).
+
+## Task records and legal transitions
+
+Thirteen `STATUSES` define the task lifecycle: `queued`, `ready`, `dispatching`, `running`, `idle`, `waiting`, `blocked`, `review`, `done`, `failed`, `stalled`, `dropped`, `cancelled` (`plugins/board/src/tasks/rules.js:5-19`). `WORKSPACES` is `git`, `read`, `direct`, `shadow`; `TERMINAL` is `done`, `failed`, `dropped`, `cancelled`; `REVIEW_STATES` is `none`, `requested`, `active`, `verdict_sent`, `rework`; `REVIEW_MODES` is `none`, `self`, `subagent` (`plugins/board/src/tasks/rules.js:21-26`). `MSG_TYPES` lists `INFO`, `ASK`, `RESULT`, `HOLD`, `VETO` (`plugins/board/src/tasks/rules.js:94`), `effectivePriority` ages waiting tasks by one band per 60 s floored at `-1` (`plugins/board/src/tasks/rules.js:218-227`), and `wouldCycle` rejects dependency cycles before creation (`plugins/board/src/tasks/rules.js:229-234`). `promoteReadyFromState` pops a lazy-deletion min-heap ordered by `(effectivePriority, seq, id)` to promote queued tasks (`plugins/board/src/tasks/index.js:90-93`). `SLOT_STATUSES` is `dispatching` and `running` (`plugins/board/src/tasks/rules.js:90`).
+
+```mermaid
+stateDiagram
+  [*] --> queued
+  [*] --> ready
+  queued --> ready
+  ready --> dispatching
+  dispatching --> running
+  dispatching --> review
+  running --> review
+  dispatching --> ready
+  dispatching --> failed
+  running --> ready
+  running --> failed
+  review --> done
+  review --> ready
+  review --> stalled
+  stalled --> ready
+  failed --> ready
+  done --> [*]
 ```
 
-The charter states the goal, the lanes, the slot limit, the integration target and the end state. Main freezes the goal with `board_goal_set`: `headline`, capped `constraints` (at most 12 items, 200 chars each), verbatim `source_prompt` (prefix capped at 4000 chars), `expanded: true`, and `expansion` with `architecture`, `non_goals` and `open_gaps`. Only the root (`main`) session may write the goal; `expected_version` rejects stale writes and each call increments `goal.version`. The rendered `## Goal (v<N>)` system block carries only the exact headline and constraints, cached per `(root, goal.version)` so the system prefix stays byte-stable for the prompt cache. `board_goal_amend` appends one constraint while preserving `source_prompt`, `expanded` and `expansion`.
+`create` rejects self-dependency and `wouldCycle`, then starts a task `ready` when `doneDeps` holds and `queued` otherwise (`plugins/board/src/tasks/index.js:163`, `plugins/board/src/tasks/index.js:222-230`). `admit` parses the header, checks caller authorization, task existence, worktree ids, `ready` status, `doneDeps`, and the per-caller slot cap before setting `dispatching` and `dispatched_by` (`plugins/board/src/tasks/index.js:446-482`). That cap is `runningCountTree(state, caller) >= this.maxWorkers`: `runningCountTree` walks `dispatched_by` and task `session_id` transitively through the caller's own dispatch subtree, so `max_workers: 8` (`plugins/board/config.json:2`) scopes a caller's tree rather than global concurrency (`plugins/board/src/tasks/index.js:467-470`, `plugins/board/src/tasks/index.js:505-522`, `plugins/board/src/tools/digest.js:24-30`). `attach` binds an unbound child from the dispatch lease, refuses to steal another session or mutate a terminal task, and sets `running` (`plugins/board/src/tasks/index.js:554-580`); `board_task_attach` is the idempotent fallback for a missing auto-attach (`plugins/board/src/tools/tasks.js:238-244`). `transition` validates the target against `STATUSES` and maintains attempt, event and terminal timestamps (`plugins/board/src/tasks/index.js:582-615`); `release` frees a slot on failed dispatch, incrementing `attempts` and setting `ready` below `max_attempts` or `failed` at the cap (`plugins/board/src/tasks/index.js:617-636`). `board_task_resume` and `board_task_cancel` are main-only lifecycle entry points (`plugins/board/src/tools/tasks.js:353-356`, `plugins/board/src/tools/tasks.js:386-389`).
 
-## Task records and dispatch
+Review and verdict close the loop. `resultReviewPlan` parks a `dispatching` or `running` task in `review` on its own worker's `RESULT` (`plugins/board/src/tools/board.js:45-65`). `timeoutReviews` resets an expired `requested`/`active` review back to `requested` on the first miss and wakes `main`, or transitions to `stalled` with `stall_kind: "review_timeout"` on the second miss (`plugins/board/src/liveness/tick.js:22-69`). `board_verdict` is available to `main` or the seated reviewer on `review_state`, requires acceptance evidence, and marks a task `done` or returns it to `ready` for `rework` (`plugins/board/src/tools/tasks.js:440-443`). `board_merge` is main-only, accepts only a committed `done` worktree change, and aborts on conflict without touching the target (`plugins/board/src/tools/worktrees.js:96-100`); `board_worktree_remove` is explicit cleanup (`plugins/board/src/tools/worktrees.js:151-154`).
 
-`board_task_create` returns `{ task_id, worktree_id, header, status, brief, workspace }`. Each task carries a stable `[<task-id>;<worktree-id>]` header (normally `[t-abc;wt-t-abc]`), `deps` (task ids that must be `done` first), disjoint `files_touched` globs, an `agent` (`planner`, `worker`, `reviewer`), a `brief` / `brief_text`, and `workspace` when isolation is not `git`. The header is the first line of the `subagent` prompt, the key for admission and auto-attach, the first token of every worker post, and stable across retries.
+## Gates, admission and liveness
 
-On `subagent`, the admission hook parses that header, checks dependencies, reserves a slot under `max_workers` (8), prepares the worktree, copies the brief, and rewrites the prompt to header + BOARD BLOCK + original body. Independent lanes go out in parallel in one turn, subject only to the slot cap and disjoint `files_touched`. The child's first call is `board_task_attach(header)` — idempotent, so it runs even when auto-attach already happened. It binds the board, moves to the worktree, grants scoped write, seeds the cursor and posts ACK. `admission_mode` is `auto` in `plugins/board/config.json`.
+`statusGate` refuses `MUTATING` tools (`edit`, `write`, `patch`, `shell`, `subagent`, `task`) once the cadence window is blocked, keeps `board_post`, `board_verdict` as `RESET_TOOLS`, excludes `NO_COUNT` read-only discovery (`read`, `grep`, `glob`, `list`, `read_shell`) and all `board_*` tools plus `subagent` from the counted predicate, and emits `[board] STATUS REQUIRED` with a task id (`plugins/board/src/gates/status-gate.js:14-25`, `plugins/board/src/gates/status-gate.js:74-79`, `plugins/board/src/gates/status-gate.js:83-96`). Tasks in `review`, `done`, `cancelled`, `failed` or `stalled` never block their session (`plugins/board/src/gates/status-gate.js:24-25`, `plugins/board/src/gates/status-gate.js:98-100`). `reviewGate` refuses all mutation for a `reviewer` seat with `[board] REVIEWER SEAT` and refuses `MUTATING` tools — including `board_task_create`, `board_task_resume` and `board_task_cancel` — for a worker with unresolved review debt with `[board] REVIEW REQUIRED` (`plugins/board/src/gates/review-gate.js:22-33`, `plugins/board/src/gates/review-gate.js:77-99`).
 
-## The growing log
+Hook order in `hooks.js` is `execute.before` registering the review gate and status gate (`plugins/board/src/hooks.js:509`, `plugins/board/src/hooks.js:521`, `plugins/board/src/hooks.js:632`), `execute.after` running `reviewGate.afterTool`, `statusGate.afterTool` and `goalNudgeText` (`plugins/board/src/hooks.js:645`, `plugins/board/src/hooks.js:655`, `plugins/board/src/hooks.js:833`, `plugins/board/src/hooks.js:844`), and the `context` hook injecting the identity-only board and goal blocks (`plugins/board/src/hooks.js:857`, `plugins/board/src/hooks.js:885`). `createAdmission` handles the `subagent` hook path (`plugins/board/src/admission/index.js:186`). The scheduler's `tick` and `pendingSummary` add pending-task footers to `board_*` results instead of waking the chat (`plugins/board/src/scheduler.js:15`, `plugins/board/src/scheduler.js:58-64`). Shipped defaults are `max_workers: 8`, `admission_mode: "auto"`, `cadence_every_calls: 8`, `cadence_block_calls: 16`, `rate_limit_per_min: 6`, `rate_limit_burst: 3`, `max_log_bytes: 1048576` and `lock_lease_ms: 30000` (`plugins/board/config.json:2`, `plugins/board/config.json:7`, `plugins/board/config.json:17-20`, `plugins/board/src/config.js:33`, `plugins/board/src/config.js:38`). Liveness flags `IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED`, `UNATTACHED`, `AWAIT_VERDICT` and `CRASHED` render as single-line nudges, not verdicts (`plugins/board/src/digest.js:8-19`, `plugins/board/src/digest.js:136-146`).
 
-Planner facts, interfaces and risks come back in messages; workers run in parallel and append `STATUS`, `ASK` and `RESULT` posts. Every worker post starts with its stable header. `board_post` accepts `INFO`, `ASK`, `RESULT`, `HOLD` and `VETO` (ACK is posted by the board); posts are deduped, self-posts are refused, and an unknown recipient requires `board_read` for participants. Only a direct `ASK`, `HOLD` or `VETO` to a task or session wakes that target; posts to `main` or `ALL` are stored only and never resume or approve an agent.
+## Strengths
 
-A worker's own `RESULT` while its task is `dispatching` or `running` parks the task in `review` with `review_state: "requested"` and raises review debt.
+- One explicit, fail-closed tool list and role matrix deny any newly registered board tool until a role allowlist names it (`plugins/board/src/roles.js:11-13`, `plugins/board/src/roles.js:70-75`).
+- Authority comes only from bound identity; task `role` is metadata and cannot escalate a session (`plugins/board/src/roles.js:100-108`, `plugins/board/src/tasks/rules.js:38-41`).
+- Atomic JSON renames, a heartbeat-guarded per-root mutex and provable-death takeover prevent partial writes and silent corruption (`plugins/board/src/store.js:185-199`, `plugins/board/src/store.js:342-368`, `plugins/board/src/store.js:393-445`).
+- Cached goal and identity-only context blocks keep the system prefix byte-stable for the prompt cache (`plugins/board/src/hooks.js:327-347`, `plugins/board/src/digest.js:52-60`).
+- Status, review and role gates are fail-closed on mutations while leaving reads and the reporting channel open (`plugins/board/src/gates/status-gate.js:14-25`, `plugins/board/src/gates/review-gate.js:22-33`).
+- Dependency cycles, terminal states, worktree ids and per-caller slot trees are validated inside the task store rather than trusted to prompt discipline (`plugins/board/src/tasks/rules.js:229-234`, `plugins/board/src/tasks/index.js:446-482`, `plugins/board/src/tasks/index.js:505-522`).
 
-## Review, verdict, integration
+## Weaknesses
 
-While a task sits in `review` with `review_state` `requested` or `active`, the review gate refuses its worker's mutating tools (`edit`, `write`, `patch`, `shell`, `subagent`, `task`, `board_task_create`, `board_task_resume`, `board_task_cancel`) with `[board] REVIEW REQUIRED`, while reads and `board_post` stay open. Main assigns a separate reviewer seat by dispatching with the header; `board_task_attach(header, role: "reviewer")` refuses the root and any session that worked the task, and grants reads plus `board_verdict` only, with no `board_post`.
+- The board log and task records only grow: there is no retention or compaction of old messages and completed tasks in the store (`plugins/board/src/store.js:33-39`, `plugins/board/src/store.js:201-223`).
+- The per-root mutex is process-and-host scoped through `pidAlive` and lease heartbeats, not a distributed consensus store (`plugins/board/src/store.js:21-31`, `plugins/board/src/store.js:342-368`).
+- `transition` validates status membership only; it does not enforce a global state machine, so callers must supply the legal edges documented above (`plugins/board/src/tasks/index.js:582-585`).
+- `max_workers: 8` bounds a caller's dispatch subtree, not total swarm concurrency, so several callers can exceed eight running tasks in aggregate (`plugins/board/config.json:2`, `plugins/board/src/tasks/index.js:467-470`, `plugins/board/src/tasks/index.js:505-522`).
+- Logging is fail-open and drops errors instead of surfacing them into the hook path (`plugins/board/src/load-state.js:48-74`).
+- `board_merge` and `board_verdict` operate on local worktrees and caller-supplied acceptance evidence; no plugin tool pushes to `origin/main` (`plugins/board/src/tools/worktrees.js:96-100`, `plugins/board/src/tools/tasks.js:440-443`, `agents/asuka.md:391`).
 
-`board_verdict(task_id, "done" | "rework", evidence)` requires acceptance evidence — the exact check command plus its output and counts. `done` closes the task and promotes dependents; `rework` returns it to `ready` with `attempts + 1` and clears review debt. A task's own worker can never verdict. `board_merge(task_id, target?)` is main-only and integrates a `done` task's committed worktree into the canonical checkout; it refuses a dirty target, aborts on conflict and leaves the target untouched. After integration evidence, `board_worktree_remove` cleans up the lane, and the router pushes `origin/main` before the final report closes the cycle.
+## Open questions
 
-## Supervision, cadence and limits
-
-`board_read(since, limit)` walks the append-only log with a message-id cursor (`limit` 1–50, default 20), returning messages, cursor, `hasMore`, participants and a task summary. `board_digest` renders the ready queue, running tasks, free slots against `max_workers`, stall flags and `goal_stale` ids. Liveness flags (`IDLE`, `LOOP`, `NO_PROGRESS`, `UNREPORTED`, `UNATTACHED`, `AWAIT_VERDICT`, `CRASHED`) are nudges, not verdicts.
-
-The status gate nudges `STATUS` at `cadence_every_calls` (8 counted calls) and blocks mutating tools at `cadence_block_calls` (16) with `[board] STATUS REQUIRED`. `board_*` tools, `subagent` and read-only discovery (`read`, `grep`, `glob`, `list`, `read_shell`) do not count; a real board post or verdict resets the window, and repeat nudges are throttled to once every four additional counted calls. `board_post` uses a per-sender token bucket of 6 posts/min with burst 3; only `0` disables the check.
-
-## Flow and internals
-
-For the full lifecycle flow see [swarm.md](swarm.md); for install, config files, memo and verification commands see [setup.md](setup.md). Plugin internals and full tool schemas live in [TOOLS.md](../plugins/board/docs/TOOLS.md), [GATES.md](../plugins/board/docs/GATES.md) and [HOOKS.md](../plugins/board/docs/HOOKS.md).
+- Role divergence: `agents/reviewer.md:21` lists `board_post: allow` for the reviewer, while `plugins/board/src/roles.js:36-40` denies `board_post` to the `reviewer` role; the fail-closed role matrix in `plugins/board/src/roles.js:36-40` wins at runtime (`plugins/board/src/roles.js:86-98`).
+- Whether the reviewer prompt should be updated to match the role matrix, or whether a reviewer needs a separate notification channel that does not use the worker's `board_post`.
+- How to bound historical board and task growth without breaking `read_cursors`, `dedupe` or verdict evidence (`plugins/board/src/store.js:33-39`, `plugins/board/src/store.js:117-133`).
+- How `max_workers` should be interpreted for multi-root or multi-caller swarms, given that `runningCountTree` counts only the caller's dispatch subtree (`plugins/board/src/tasks/index.js:505-522`, `plugins/board/src/tools/digest.js:24-30`).
+- Push authority remains a router duty rather than a board tool: `agents/asuka.md:391` forbids pushing unvalidated changes, so integration to `origin/main` is outside the tool surface documented here (`plugins/board/src/tools/worktrees.js:96`, `agents/asuka.md:391`).
