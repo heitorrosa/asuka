@@ -1,7 +1,7 @@
 # gui (experimental, OpenCode V2)
 
 A read-only V2 GUI plugin that adds a **Board** panel and a cache-status slot to
-the OpenCode Desktop host, plus the cache/board TUI (`./tui`). Status:
+the OpenCode Desktop/web host, plus the cache/board TUI (`./tui`). Status:
 experimental, not published.
 
 The GUI half is a `plugin.toml` manifest loaded by the Desktop/web host; the
@@ -82,6 +82,7 @@ the GUI plugin.
   local machine through the `server-rpc` capability; it does not proxy board
   state from a remote host. Only the five displayable goal fields reach the GUI;
   `source_prompt` and `expansion` stay out of the snapshot.
-- **Desktop host.** A web `wasm32` host loads only precompiled built-ins and
-  cannot load third-party plugin folders directly, so the V2 GUI part runs in
-  the OpenCode Desktop host connected to the local server.
+- **Desktop and web host.** The `gui/` script folder is self-contained (all
+  relative imports stay inside `gui/`), so it loads on Desktop and web hosts via
+  `./gui-experimental` (`gui/plugin.toml`) with `server-rpc` against the local
+  server.
