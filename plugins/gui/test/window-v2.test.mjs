@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { registerHooks, stripTypeScriptTypes } from "node:module"
 
@@ -447,5 +448,32 @@ test("readBoardSnapshot extracts five goal fields and stamps goal_stale on activ
     if (oldHome === undefined) delete process.env.HOME
     else process.env.HOME = oldHome
     fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test("gui/ script folder is self-contained: relative imports stay inside gui/", () => {
+  const guiDir = fileURLToPath(new URL("../gui", import.meta.url))
+  const rootDir = fileURLToPath(new URL("..", import.meta.url))
+  const files = []
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.name.endsWith(".ts")) files.push(full)
+    }
+  }
+  walk(guiDir)
+  assert.ok(files.length > 0, "gui/ has TypeScript sources")
+  const relSpec = /^\s*(?:import|export)\b.*?\bfrom\s*["'](\.[^"']+)["']|^\s*import\s*["'](\.[^"']+)["']/gm
+  for (const file of files) {
+    const source = fs.readFileSync(file, "utf8")
+    for (const match of source.matchAll(relSpec)) {
+      const spec = match[1] ?? match[2]
+      const target = path.resolve(path.dirname(file), spec)
+      assert.ok(
+        target === guiDir || target.startsWith(guiDir + path.sep),
+        `${path.relative(rootDir, file)}: relative import ${spec} escapes gui/`,
+      )
+    }
   }
 })
