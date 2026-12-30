@@ -1,10 +1,10 @@
 # gui (experimental, OpenCode V2)
 
 A read-only V2 GUI plugin that adds a **Board** panel and a cache-status slot to
-the OpenCode Desktop/web host, plus the cache/board TUI (`./tui`). Status:
+the OpenCode Desktop host, plus the cache/board TUI (`./tui`). Status:
 experimental, not published.
 
-The GUI half is a `plugin.toml` manifest loaded by the Desktop/web host; the
+The GUI half is a `plugin.toml` manifest loaded by the OpenCode Desktop host; the
 server half registers a board snapshot RPC. The legacy Electron
 `@opencode/plugin/gui` bundle format is ignored by V2 with a warning, and there
 is no dual-host mode.
@@ -82,7 +82,9 @@ the GUI plugin.
   local machine through the `server-rpc` capability; it does not proxy board
   state from a remote host. Only the five displayable goal fields reach the GUI;
   `source_prompt` and `expansion` stay out of the snapshot.
-- **Desktop and web host.** The `gui/` script folder is self-contained (all
-  relative imports stay inside `gui/`), so it loads on Desktop and web hosts via
+- **Desktop only.** The `gui/` script folder is self-contained (all relative
+  imports stay inside `gui/`), so it loads in OpenCode Desktop through
   `./gui-experimental` (`gui/plugin.toml`) with `server-rpc` against the local
-  server.
+  server. The wasm32 web build ships only the bytecode runtime and precompiled
+  `.psbc` built-in bundles; it does not compile TypeScript or load third-party
+  plugin folders, so no panels render in the browser web UI.
