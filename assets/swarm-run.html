@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Life of a swarm</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f7f8fa; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  svg { display: block; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .actor .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.4; }
+  .actor .title { fill: #334155; font-weight: 600; }
+  .actor .sub { fill: #64748b; }
+  .actor .wt { fill: #475569; font-weight: 600; }
+  .actor.active .box { fill: #eff6ff; stroke: #2563eb; stroke-width: 2.2; }
+  .actor.active .title { fill: #1d4ed8; }
+  .actor.active .sub, .actor.active .wt { fill: #2563eb; }
+  .actor.done .box { fill: #ecfdf5; stroke: #10b981; stroke-width: 2; }
+  .actor.done .title { fill: #065f46; }
+  .actor.done .sub, .actor.done .wt { fill: #059669; }
+  .arrow { fill: none; stroke: #cbd5e1; stroke-width: 1.4; transition: none; }
+  .arrow.lit { stroke: #2563eb; stroke-width: 2.4; }
+  .arrow.dashed { stroke-dasharray: 5 4; }
+  .arrow-label { fill: #94a3b8; font-size: 9px; }
+  .arrow-label.lit { fill: #1d4ed8; font-weight: 600; }
+  .badge { display: none; }
+  .badge rect { fill: #eff6ff; stroke: #93c5fd; stroke-width: 1; }
+  .badge text { fill: #1d4ed8; font-size: 9.5px; font-weight: 600; }
+  .badge.green rect { fill: #ecfdf5; stroke: #6ee7b7; }
+  .badge.green text { fill: #047857; }
+  .tape-ord { font-weight: 700; fill: #1d4ed8; }
+  .tape-bullet { font-weight: 700; fill: #94a3b8; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 780 520" width="780" height="520" role="img" aria-label="Animated life of an Asuka swarm">
+  <rect width="780" height="520" fill="#f7f8fa"/>
+
+  <!-- Top bar -->
+  <rect width="780" height="46" fill="#ffffff"/>
+  <line x1="0" y1="46" x2="780" y2="46" stroke="#e2e8f0"/>
+  <text x="18" y="29" font-size="16" font-weight="700" fill="#0f172a">Life of a swarm</text>
+  <text id="frame-caption" x="186" y="29" font-size="12.5" fill="#475569">One prompt arrives at the router</text>
+  <rect x="712" y="12" width="52" height="22" rx="11" fill="#f1f5f9"/>
+  <text id="frame-counter" x="738" y="27" font-size="10.5" font-weight="700" fill="#475569" text-anchor="middle">01 / 12</text>
+
+  <!-- Left two thirds: actors -->
+  <line x1="522" y1="46" x2="522" y2="520" stroke="#e2e8f0"/>
+
+  <defs>
+    <marker id="head-idle" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 4 L 0 7 z" fill="#cbd5e1"/>
+    </marker>
+    <marker id="head-active" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 4 L 0 7 z" fill="#2563eb"/>
+    </marker>
+  </defs>
+
+  <!-- Arrows beneath actor boxes -->
+  <path id="arrow-you" data-arrow="you" class="arrow" d="M 158 87 L 210 87" marker-end="url(#head-idle)"/>
+  <path id="arrow-p1" data-arrow="p1" class="arrow" d="M 246 110 C 210 138, 90 136, 74 164" marker-end="url(#head-idle)"/>
+  <path id="arrow-p2" data-arrow="p2" class="arrow" d="M 268 110 C 250 136, 205 138, 200 164" marker-end="url(#head-idle)"/>
+  <path id="arrow-p1-return" data-arrow="p1-return" class="arrow" d="M 112 168 C 145 126, 190 124, 224 100" marker-end="url(#head-idle)"/>
+  <path id="arrow-p2-return" data-arrow="p2-return" class="arrow" d="M 236 168 C 244 138, 258 126, 272 110" marker-end="url(#head-idle)"/>
+  <path id="arrow-w1" data-arrow="w1" class="arrow" d="M 368 110 C 360 136, 334 138, 332 164" marker-end="url(#head-idle)"/>
+  <path id="arrow-w2" data-arrow="w2" class="arrow" d="M 390 110 C 410 136, 450 138, 456 164" marker-end="url(#head-idle)"/>
+  <path id="arrow-ask" data-arrow="ask" class="arrow" d="M 496 168 C 510 120, 490 72, 424 84" marker-end="url(#head-idle)"/>
+  <text id="label-ask" class="arrow-label" x="470" y="130" text-anchor="middle" display="none">STATUS / ASK</text>
+  <path id="arrow-review" data-arrow="review" class="arrow" d="M 318 110 C 266 130, 266 170, 266 220 L 266 252 C 266 270, 278 276, 292 280" marker-end="url(#head-idle)"/>
+  <path id="arrow-pass" data-arrow="pass" class="arrow" d="M 204 306 L 14 306 Q 8 306 8 296 L 8 96 Q 8 86 18 86 L 210 86" marker-end="url(#head-idle)"/>
+  <text id="label-pass" class="arrow-label" x="62" y="280" display="none">PASS</text>
+  <path id="arrow-rework" data-arrow="rework" class="arrow dashed" d="M 388 306 C 436 306, 456 274, 456 238" marker-end="url(#head-idle)"/>
+  <text id="label-rework" class="arrow-label" x="482" y="272" text-anchor="middle" display="none">rework</text>
+  <path id="arrow-merge" data-arrow="merge" class="arrow" d="M 296 332 L 296 376 C 296 398, 182 392, 182 414" marker-end="url(#head-idle)"/>
+  <text id="label-merge" class="arrow-label" x="272" y="386" display="none">board merge</text>
+  <path id="arrow-push" data-arrow="push" class="arrow" d="M 264 441 L 322 441" marker-end="url(#head-idle)"/>
+  <text id="label-push" class="arrow-label" x="293" y="434" text-anchor="middle" display="none">push</text>
+
+  <!-- Top row -->
+  <g id="actor-you" data-actor="you" class="actor idle">
+    <rect class="box" x="22" y="64" width="132" height="46" rx="10"/>
+    <text class="title" x="88" y="85" font-size="12" text-anchor="middle">You</text>
+    <text class="sub" x="88" y="100" font-size="9.5" text-anchor="middle">one prompt</text>
+  </g>
+  <g id="actor-router" data-actor="router" class="actor idle">
+    <rect class="box" x="216" y="64" width="204" height="46" rx="10"/>
+    <text class="title" x="318" y="83" font-size="12" text-anchor="middle">asuka router</text>
+    <text class="sub" x="318" y="99" font-size="9.5" text-anchor="middle">attach · charter · goal</text>
+  </g>
+  <g id="badge-goal" class="badge" data-badge="goal">
+    <rect x="428" y="74" width="82" height="22" rx="11"/>
+    <text x="469" y="88" text-anchor="middle">goal frozen</text>
+  </g>
+
+  <!-- Fan-out row: two read-only planners, two parallel workers -->
+  <g id="actor-p1" data-actor="p1" class="actor idle">
+    <rect class="box" x="18" y="168" width="112" height="66" rx="9"/>
+    <text class="title" x="74" y="189" font-size="10.5" text-anchor="middle">P1 · planner</text>
+    <text class="wt" x="74" y="206" font-size="9.5" text-anchor="middle">wt-p1</text>
+    <text class="sub" x="74" y="222" font-size="9" text-anchor="middle">read-only</text>
+  </g>
+  <g id="actor-p2" data-actor="p2" class="actor idle">
+    <rect class="box" x="144" y="168" width="112" height="66" rx="9"/>
+    <text class="title" x="200" y="189" font-size="10.5" text-anchor="middle">P2 · planner</text>
+    <text class="wt" x="200" y="206" font-size="9.5" text-anchor="middle">wt-p2</text>
+    <text class="sub" x="200" y="222" font-size="9" text-anchor="middle">read-only</text>
+  </g>
+  <g id="actor-w1" data-actor="w1" class="actor idle">
+    <rect class="box" x="276" y="168" width="112" height="66" rx="9"/>
+    <text class="title" x="332" y="189" font-size="10.5" text-anchor="middle">W1 · worker</text>
+    <text class="wt" x="332" y="206" font-size="9.5" text-anchor="middle">wt-w1</text>
+    <text class="sub" x="332" y="222" font-size="9" text-anchor="middle">parallel lane</text>
+  </g>
+  <g id="actor-w2" data-actor="w2" class="actor idle">
+    <rect class="box" x="400" y="168" width="112" height="66" rx="9"/>
+    <text class="title" x="456" y="189" font-size="10.5" text-anchor="middle">W2 · worker</text>
+    <text class="wt" x="456" y="206" font-size="9.5" text-anchor="middle">wt-w2</text>
+    <text class="sub" x="456" y="222" font-size="9" text-anchor="middle">parallel lane</text>
+  </g>
+
+  <!-- Review gate -->
+  <g id="actor-reviewer" data-actor="reviewer" class="actor idle">
+    <rect class="box" x="204" y="280" width="184" height="52" rx="10"/>
+    <text class="title" x="296" y="302" font-size="12" text-anchor="middle">reviewer</text>
+    <text class="sub" x="296" y="319" font-size="9.5" text-anchor="middle">verifies envelopes · evidence</text>
+  </g>
+  <g id="badge-gate" class="badge" data-badge="gate">
+    <rect x="112" y="250" width="112" height="22" rx="11"/>
+    <text x="168" y="264" text-anchor="middle">review gate open</text>
+  </g>
+  <g id="badge-verdict" class="badge green" data-badge="verdict">
+    <rect x="396" y="316" width="108" height="22" rx="11"/>
+    <text x="450" y="330" text-anchor="middle">verdict: done</text>
+  </g>
+
+  <!-- Canonical merge and push -->
+  <g id="actor-main" data-actor="main" class="actor idle">
+    <rect class="box" x="104" y="418" width="156" height="46" rx="10"/>
+    <text class="title" x="182" y="438" font-size="12" text-anchor="middle">main</text>
+    <text class="sub" x="182" y="454" font-size="9.5" text-anchor="middle">canonical branch</text>
+  </g>
+  <g id="actor-origin" data-actor="origin" class="actor idle">
+    <rect class="box" x="328" y="418" width="166" height="46" rx="10"/>
+    <text class="title" x="411" y="438" font-size="12" text-anchor="middle">origin/main</text>
+    <text class="sub" x="411" y="454" font-size="9.5" text-anchor="middle">remote head</text>
+  </g>
+  <g id="badge-cycle" class="badge green" data-badge="cycle">
+    <rect x="142" y="480" width="236" height="24" rx="12"/>
+    <text x="260" y="496" text-anchor="middle">cycle closed · final report</text>
+  </g>
+
+  <!-- Right third: append-only board log tape -->
+  <rect x="530" y="58" width="238" height="440" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="546" y="80" font-size="11.5" font-weight="700" fill="#0f172a">board · append-only log</text>
+  <text x="546" y="95" font-size="9" fill="#64748b">grows frame by frame</text>
+  <line x1="546" y1="105" x2="752" y2="105" stroke="#eef2f6"/>
+  <line x1="546" y1="120" x2="546" y2="450" stroke="#e2e8f0"/>
+
+  <g data-tape-line="0" display="none">
+    <circle cx="546" cy="125" r="3.2" fill="#2563eb"/>
+    <text x="558" y="128" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">01 · </tspan><tspan>Router attached · </tspan><tspan x="558" dy="12">charter to all</tspan></text>
+    <line x1="558" y1="148" x2="752" y2="148" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="1" display="none">
+    <circle cx="546" cy="159" r="3.2" fill="#2563eb"/>
+    <text x="558" y="162" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">02 · </tspan><tspan>Expanded goal frozen</tspan></text>
+    <line x1="558" y1="174" x2="752" y2="174" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="2" display="none">
+    <circle cx="546" cy="193" r="3.2" fill="#2563eb"/>
+    <text x="558" y="196" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">03 · </tspan><tspan>Two read-only planners </tspan><tspan x="558" dy="12">chartered</tspan></text>
+    <line x1="558" y1="216" x2="752" y2="216" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="3" display="none">
+    <circle cx="546" cy="227" r="2.8" fill="#94a3b8"/>
+    <text x="558" y="230" font-size="10.2" fill="#1e293b"><tspan class="tape-bullet">· </tspan><tspan>Planner facts, interfaces </tspan><tspan x="558" dy="12">and risks in</tspan></text>
+    <line x1="558" y1="250" x2="752" y2="250" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="4" display="none">
+    <circle cx="546" cy="261" r="3.2" fill="#2563eb"/>
+    <text x="558" y="264" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">04 · </tspan><tspan>Two workers dispatched </tspan><tspan x="558" dy="12">in worktrees</tspan></text>
+    <line x1="558" y1="284" x2="752" y2="284" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="5" display="none">
+    <circle cx="546" cy="295" r="3.2" fill="#2563eb"/>
+    <text x="558" y="298" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">05 · </tspan><tspan>STATUS from both · </tspan><tspan x="558" dy="12">one ASK answered</tspan></text>
+    <line x1="558" y1="318" x2="752" y2="318" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="6" display="none">
+    <circle cx="546" cy="329" r="2.8" fill="#94a3b8"/>
+    <text x="558" y="332" font-size="10.2" fill="#1e293b"><tspan class="tape-bullet">· </tspan><tspan>Worker results: checks pass</tspan></text>
+    <line x1="558" y1="352" x2="752" y2="352" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="7" display="none">
+    <circle cx="546" cy="363" r="3.2" fill="#2563eb"/>
+    <text x="558" y="366" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">06 · </tspan><tspan>Review PASS · verdict </tspan><tspan x="558" dy="12">done with evidence</tspan></text>
+    <line x1="558" y1="386" x2="752" y2="386" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="8" display="none">
+    <circle cx="546" cy="397" r="3.2" fill="#2563eb"/>
+    <text x="558" y="400" font-size="10.2" fill="#1e293b"><tspan class="tape-ord">07 · </tspan><tspan>Merged into main · pushed </tspan><tspan x="558" dy="12">to origin/main</tspan></text>
+    <line x1="558" y1="420" x2="752" y2="420" stroke="#f1f5f9"/>
+  </g>
+  <g data-tape-line="9" display="none">
+    <circle cx="546" cy="431" r="2.8" fill="#94a3b8"/>
+    <text x="558" y="434" font-size="10.2" fill="#1e293b"><tspan class="tape-bullet">· </tspan><tspan>Final report closes the cycle</tspan></text>
+  </g>
+  <text x="546" y="478" font-size="9" fill="#94a3b8">append-only · prefix monotonic</text>
+</svg>
+<script>
+window.FRAMES = [
+  { caption: "One prompt arrives at the router", tapeCount: 0,
+    active: ["you", "router"], done: [], arrows: ["you"], badges: [] },
+  { caption: "Router attaches and posts the charter", tapeCount: 1,
+    active: ["router"], done: ["you"], arrows: [], badges: [] },
+  { caption: "Expanded goal is attached to the board", tapeCount: 2,
+    active: ["router"], done: ["you"], arrows: [], badges: ["goal"] },
+  { caption: "Two read-only planners fan out", tapeCount: 3,
+    active: ["router", "p1", "p2"], done: ["you"], arrows: ["p1", "p2"], badges: ["goal"] },
+  { caption: "Planners return evidence without edits", tapeCount: 4,
+    active: ["router"], done: ["you", "p1", "p2"], arrows: ["p1-return", "p2-return"], badges: ["goal"] },
+  { caption: "Two workers dispatch into isolated worktrees", tapeCount: 5,
+    active: ["router", "w1", "w2"], done: ["you", "p1", "p2"], arrows: ["w1", "w2"], badges: ["goal"] },
+  { caption: "Workers run in parallel, posting STATUS and one ASK", tapeCount: 6,
+    active: ["router", "w1", "w2"], done: ["you", "p1", "p2"], arrows: ["ask"], badges: ["goal"] },
+  { caption: "Both workers finish with passing checks", tapeCount: 7,
+    active: ["router"], done: ["you", "p1", "p2", "w1", "w2"], arrows: [], badges: ["goal"] },
+  { caption: "Router verifies envelopes and opens the review gate", tapeCount: 7,
+    active: ["router", "reviewer"], done: ["you", "p1", "p2", "w1", "w2"], arrows: ["review"], badges: ["goal", "gate"] },
+  { caption: "Reviewer passes with one rework note; router posts verdict", tapeCount: 8,
+    active: ["router"], done: ["you", "p1", "p2", "w1", "w2", "reviewer"],
+    arrows: ["pass", "rework"], badges: ["goal", "gate", "verdict"] },
+  { caption: "Board merge brings the lane into main", tapeCount: 8,
+    active: ["main"], done: ["you", "p1", "p2", "w1", "w2", "reviewer", "router"],
+    arrows: ["merge"], badges: ["goal", "verdict"] },
+  { caption: "Push to origin/main; final report closes the cycle", tapeCount: 10,
+    active: [], done: ["you", "p1", "p2", "w1", "w2", "reviewer", "router", "main", "origin"],
+    arrows: ["push"], badges: ["goal", "verdict", "cycle"] }
+];
+
+window.renderFrame = function (i) {
+  i = Math.max(0, Math.min(window.FRAMES.length - 1, Math.trunc(Number(i) || 0)));
+  const f = window.FRAMES[i];
+  const caption = document.getElementById("frame-caption");
+  const counter = document.getElementById("frame-counter");
+  caption.textContent = f.caption;
+  counter.textContent = String(i + 1).padStart(2, "0") + " / 12";
+
+  document.querySelectorAll("[data-actor]").forEach((el) => {
+    const id = el.getAttribute("data-actor");
+    el.classList.remove("idle", "active", "done");
+    el.classList.add(f.done.includes(id) ? "done" : f.active.includes(id) ? "active" : "idle");
+  });
+
+  document.querySelectorAll("[data-arrow]").forEach((el) => {
+    const id = el.getAttribute("data-arrow");
+    const lit = f.arrows.includes(id);
+    el.classList.toggle("lit", lit);
+    el.setAttribute("marker-end", lit ? "url(#head-active)" : "url(#head-idle)");
+    el.style.display = id === "rework" && !lit ? "none" : "";
+  });
+
+  const arrowLabels = { ask: "label-ask", pass: "label-pass", rework: "label-rework", merge: "label-merge", push: "label-push" };
+  Object.entries(arrowLabels).forEach(([id, labelId]) => {
+    const label = document.getElementById(labelId);
+    const lit = f.arrows.includes(id);
+    label.setAttribute("display", lit ? "inline" : "none");
+    label.classList.toggle("lit", lit);
+  });
+
+  document.querySelectorAll("[data-badge]").forEach((el) => {
+    el.style.display = f.badges.includes(el.getAttribute("data-badge")) ? "inline" : "none";
+  });
+
+  document.querySelectorAll("[data-tape-line]").forEach((el, idx) => {
+    el.setAttribute("display", idx < f.tapeCount ? "inline" : "none");
+  });
+};
+
+const params = new URLSearchParams(window.location.search);
+window.renderFrame(params.has("frame") ? params.get("frame") : 0);
+if (params.get("autoplay") === "1") {
+  let current = params.has("frame") ? Math.trunc(Number(params.get("frame")) || 0) : 0;
+  setInterval(() => {
+    current = (current + 1) % window.FRAMES.length;
+    window.renderFrame(current);
+  }, 700);
+}
+</script>
+</body>
+</html>

@@ -21,47 +21,13 @@ The full harness documentation lives in [docs/README.md](docs/README.md): archit
 - [TESTING.md](docs/TESTING.md) - acceptance commands and measured test counts
 - [Goal-layer implementation plan](docs/superpowers/plans/2026-12-27-goal-layer-implementation.md) - files, interfaces and lane boundaries
 
-## How the swarm works
+## Life of a swarm
 
-One `asuka` router session turns a prompt into a charter and a goal on a shared board, then dispatches specialist sessions into isolated worktrees. All coordination happens through board calls, never side channels.
+One prompt reaches the `asuka` router, which freezes a goal on the append-only board and fans out to two read-only planners and two worktree-isolated workers; a reviewer checks the evidence, the router posts a verdict, and the lane is merged into `main` and pushed to `origin/main`.
 
-```mermaid
-flowchart LR
-    you["You<br/>one prompt"] --> router["asuka router<br/>attach · charter · goal"]
-    router --> board[("board root<br/>charter · goal · task queue<br/>8 worker slots · gates")]
-    board --> sessions
-    subgraph sessions["sessions · one worktree each"]
-        planner["planner"]
-        worker["worker"]
-        reviewer["reviewer"]
-    end
-    sessions -->|"STATUS / ASK / RESULT"| board
-    board -->|"board_verdict + board_merge"| main["origin/main"]
-```
+![Life of a swarm: from prompt to origin/main](assets/swarm-run.gif)
 
-For the full protocol see [docs/swarm.md](docs/swarm.md) and [docs/board.md](docs/board.md).
-
-## Simulated run
-
-One concrete prompt, "Fix the failing board test", from attach to merge:
-
-![Animated swarm run: "Fix the failing board test"](assets/swarm-run.gif)
-
-Generated from [assets/swarm-run.mmd](assets/swarm-run.mmd) with the `mermaid-to-gif` skill. The same calls as a copyable transcript:
-
-```text
-You: "Fix the failing board test"
-board_attach(root)
-board_post(INFO, to: ALL, body: "[charter] ...")
-board_goal_set(headline, constraints, source_prompt, expanded: true)
-board_task_create(agent: "worker", files_touched, brief)  ->  [t-abc;wt-t-abc]
-subagent(prompt: "[t-abc;wt-t-abc]\nFix the failing board test")
-board_task_attach("[t-abc;wt-t-abc]")   # child's first call
-board_post(STATUS: running board tests)
-board_post(RESULT: test fixed, checks pass)
-board_verdict(task_id: "t-abc", verdict: "done", evidence: ...)
-board_merge(task_id: "t-abc", target: main)
-```
+The actors move on the left while the board log grows on the right. Render source: [assets/swarm-run.html](assets/swarm-run.html). For the full protocol see [docs/swarm.md](docs/swarm.md) and [docs/board.md](docs/board.md).
 
 ## Install
 
