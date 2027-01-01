@@ -44,4 +44,13 @@ python3 scripts/check-doc-changes.py
 
 Measured: exit 0 with `No behavior-changing files modified. Documentation checks not required.` It diffs `HEAD~1..HEAD` and fails when a behavior file (`src/*.ts`, `commands/*.md`, `skills/*/*.md`) changes without a doc update (`README.md`, `INSTALL.md`, `wiki/`, `docs/`).
 
+## GUI web viewer
+
+`plugins/gui/web/server.mjs` is a dependency-free Node proxy serving the
+standalone read-only board page at `http://127.0.0.1:4317` (`node
+plugins/gui/web/server.mjs`). Env vars: `PORT` (default `4317`),
+`OPENCODE_URL` (default `http://127.0.0.1:49374`), and `OPENCODE_PASSWORD`
+(else read from `~/.config/opencode/service.json`). See
+`plugins/gui/README.md#web-viewer`.
+
 For the dispatch protocol and board tools, see [swarm.md](swarm.md) and [board.md](board.md).
