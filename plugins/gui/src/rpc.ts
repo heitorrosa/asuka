@@ -4,6 +4,7 @@ const STR = { type: "string" }
 const NUM_OR_STR = { type: ["number", "string"] }
 const NUM_OR_STR_OR_NULL = { type: ["number", "string", "null"] }
 const STR_LIST = { type: "array", items: { type: "string" }, maxItems: 12 }
+const EVIDENCE = { type: ["string", "array"], items: { type: "string" }, maxItems: 12 }
 
 export const Board = Rpc.define({
   id: "gui",
@@ -36,7 +37,7 @@ export const Board = Rpc.define({
                 worktree: { type: ["object", "string", "null"] },
                 deps: STR_LIST,
                 files_touched: STR_LIST,
-                evidence: STR_LIST,
+                evidence: EVIDENCE,
                 last_verdict: STR,
                 ended_at: NUM_OR_STR_OR_NULL,
                 updated_at: NUM_OR_STR_OR_NULL,
