@@ -1,3 +1,11 @@
+// LEGACY / UNUSED: billion-context never reads this file (it reads
+// ~/.config/billion-context/billion-context.json). Kept only as the historical
+// intent; the live equivalent is that file's `compress` block:
+// maxContextLimit "55%", nudgeGrowthTokens 3000, minCompressRangeChars 3000,
+// preserveRecentMessages 5, preserveRecentTokens 4000.
+// Keys with no billion-context equivalent (inert): minContextLimit,
+// minNudgeContextPercent, minNudgeGrowthFloor, minNudgeGrowthRatio,
+// nudgeFrequency, iterationNudgeThreshold, nudgeForce, lastSegmentSoftBlock.
 {
   "$schema": "https://raw.githubusercontent.com/ranxianglei/opencode-acp/master/dcp.schema.json",
   "enabled": true,

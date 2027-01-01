@@ -14,7 +14,7 @@ Primary sources read for the audit:
 - Board: C:/Users/Administrator/.local/share/opencode/board/*.json, *.tasks.json, briefs/, *.metrics (plugins/board/README.md:79-94, docs/HOOKS.md:19,105).
 - Sessions, tool output and channels: C:/Users/Administrator/.local/share/opencode/opencode.db, tool-output/, channels/.
 - Instruction memory: agents/asuka.md sections 2, 13, 14; memo repo INSTRUCTIONS.md:1-11.
-- Configuration: acp.jsonc, opencode.json.
+- Configuration: opencode.json; billion-context compression lives outside the repo in ~/.config/billion-context/billion-context.json (acp.jsonc is legacy and never read by billion-context).
 
 ## Memory map
 
@@ -42,7 +42,7 @@ The skill index is native <available_skills>. Bodies load by native skill. skill
 
 The board injects identity only (plugins/board/docs/HOOKS.md:19,105).
 
-Compression: billion-context is enabled at 55%/20% (acp.jsonc:4-18). Native auto-compaction is off (opencode.json:47-49). The memo compaction hook supplies a summary (index.js:97-109).
+Compression: billion-context reads ~/.config/billion-context/billion-context.json, whose `compress` block sets `maxContextLimit` "55%", `nudgeGrowthTokens` 3000, `minCompressRangeChars` 3000, `preserveRecentMessages` 5 and `preserveRecentTokens` 4000 (acp.jsonc is legacy and never read). Native auto-compaction is off (opencode.json:47-49). The memo compaction hook supplies a summary (index.js:97-109).
 
 ## Gaps
 
