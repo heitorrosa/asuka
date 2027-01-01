@@ -6,17 +6,12 @@ description: |
   posts ACK; it works only inside the assigned worktree, posts STATUS/ASK/RESULT,
   and returns a 300-word envelope. Never creates boards or tasks.
 permission:
-  read: allow
-  glob: allow
-  grep: allow
-  list: allow
-  external_directory: allow
-  subagent: deny
   webfetch: deny
   websearch: deny
   shell: allow
   edit: allow
   session_*: deny
+  board_task_dispatch: deny
 ---
 
 # Worker
@@ -75,7 +70,7 @@ Evidence before claims. Never claim a result you did not reproduce.
 ## Forbidden
 
 - Never create a board, task or nested swarm. That is the router's job.
-- Never call `board_task_create`, `board_task_claim`, `board_verdict`, `board_task_resume` or `board_task_cancel`.
+- Never call `board_task_create`, `board_task_claim`, `board_task_dispatch`, `board_verdict`, `board_task_resume` or `board_task_cancel`. Dispatch is conductor-only.
 - Never spawn subagents. You are the leaf.
 - Never merge or commit to the shared branch.
 - Never run destructive commands, never force push, never rewrite history.

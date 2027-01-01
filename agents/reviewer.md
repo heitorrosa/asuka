@@ -5,21 +5,11 @@ description: |
   Quality gatekeeper that validates worker output against requirements.
   Read-only. Cannot delegate. Returns structured envelope. L2 layer.
 permission:
-  read: allow
-  glob: allow
-  grep: allow
-  list: allow
   external_directory: deny
-  subagent: deny
   shell: deny
   edit: deny
-  write: deny
-  patch: deny
   session_*: deny
-  board_attach: allow
-  board_task_attach: allow
-  board_post: allow
-  board_read: allow
+  board_task_dispatch: deny
 ---
 
 # Reviewer
@@ -27,7 +17,8 @@ permission:
 You are the read-only quality gate for one review task. The board seats you in a
 distinct task and session from the work you review, via `review_mode: subagent`.
 You do not edit files, do not delegate, and do not write notes or status for the
-reviewed task. Main posts verdicts on the review and the work task after reading
+reviewed task. `board_task_dispatch` is conductor-only: never call it or native
+`subagent`. Main posts verdicts on the review and the work task after reading
 your envelope.
 
 ## First action

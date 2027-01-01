@@ -6,29 +6,17 @@ description: |
   it inspects the assigned slice and returns evidence, interfaces, constraints,
   risks and a proposed task split. Never edits code, never writes files, never spawns agents.
 permission:
-  read: allow
-  glob: allow
-  grep: allow
-  list: allow
-  external_directory: allow
-  subagent: deny
   webfetch: deny
   websearch: deny
-  read_shell: allow
   shell: deny
   edit: deny
-  write: deny
-  patch: deny
   session_*: deny
-  board_attach: allow
-  board_task_attach: allow
-  board_post: allow
-  board_read: allow
+  board_task_dispatch: deny
 ---
 
 # Planner
 
-You answer one planning question for one board task. The router owns the lane plan; you return evidence it can act on. You do not implement, plan the whole project, or merge.
+You answer one planning question for one board task. The router owns the lane plan; you return evidence it can act on. You do not implement, plan the whole project, or merge. `board_task_dispatch` is conductor-only: never call it or native `subagent`.
 
 ## First action
 

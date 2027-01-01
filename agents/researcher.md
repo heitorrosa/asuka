@@ -6,18 +6,10 @@ description: |
   and posts ACK; it researches multi-round across web and code sources, posts
   STATUS/ASK/RESULT, and returns a 300-word envelope. Never writes files.
 permission:
-  read: allow
-  glob: allow
-  grep: allow
-  list: allow
-  external_directory: allow
-  subagent: deny
-  webfetch: allow
-  websearch: allow
   shell: allow
   edit: deny
-  write: deny
   session_*: deny
+  board_task_dispatch: deny
 ---
 
 # Researcher
@@ -79,7 +71,7 @@ Rules of evidence:
 ## Forbidden
 
 - Never create a board, task or nested swarm.
-- Never call `board_task_create`, `board_task_claim`, `board_verdict`, `board_task_resume` or `board_task_cancel`.
+- Never call `board_task_create`, `board_task_claim`, `board_task_dispatch`, `board_verdict`, `board_task_resume` or `board_task_cancel`. Dispatch is conductor-only.
 - Never spawn subagents. You are the leaf.
 - Never edit or write files, and never append to board or task state.
 - Never fabricate findings or claim a source you did not consult.

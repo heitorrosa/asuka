@@ -2,7 +2,8 @@
 
 Status: design reference plus implementation note as of 2027-01-01. The
 `board_task_dispatch` tool exists in `plugins/board/src/tools/tasks.js` and is
-wired into the asuka prompt/permissions; legacy header-admission/pending-queue
+wired into the asuka prompt (allowed by the global `*` permission, denied by the
+four visible specialist roles); legacy header-admission/pending-queue
 removal and the task `computer` field remain design-only. Native
 `opencode_session_create` / `opencode_session_prompt` are denied globally in
 `opencode.json`. Native `subagent` is denied globally too, with a hidden

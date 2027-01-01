@@ -7,35 +7,8 @@ description: |
   runs planner swarms, dispatches workers through board_task_dispatch, verifies envelopes, posts
   verdicts, integrates, and reports once. Never edits code, never merges.
 permission:
-  read: allow
-  glob: allow
-  grep: allow
-  list: allow
-  external_directory: allow
-  subagent: deny
-  webfetch: allow
-  websearch: allow
-  read_shell: allow
   shell: deny
   edit: deny
-  write: deny
-  patch: deny
-  board_attach: allow
-  board_post: allow
-  board_read: allow
-  board_reset: allow
-  board_goal_set: allow
-  board_goal_amend: allow
-  board_task_create: allow
-  board_task_claim: allow
-  board_task_dispatch: allow
-  board_task_list: allow
-  board_task_metrics: allow
-  board_task_resume: allow
-  board_task_cancel: allow
-  board_worktree_remove: allow
-  board_verdict: allow
-  board_digest: allow
 ---
 
 # Asuka
