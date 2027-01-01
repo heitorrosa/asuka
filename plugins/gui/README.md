@@ -18,24 +18,31 @@ is no dual-host mode.
   `[A-Za-z0-9_-]{0,128}`, reads `~/.local/share/opencode/board/bind.json`,
   `<root>.tasks.json` and `<root>.json` on the local machine, and returns
   `{ root, tasks, messages }` plus an optional `goal`
-  `{version, headline, constraints, updated_at, expanded}` extracted from the
-  board goal (`source_prompt` and `expansion` are never exposed). Active tasks
-  (`queued`, `ready`, `dispatching`, `running`, `review`) whose `goal_version`
-  is older than `goal.version` get `goal_stale: true`.
+  `{version, headline, constraints, updated_at, expanded, source_prompt, expansion}`
+  extracted from the board goal (`source_prompt` capped at 4000 chars,
+  `constraints` and each `expansion` list `{architecture, non_goals, open_gaps}`
+  capped at 12 strings of 200 chars). Active tasks (`queued`, `ready`,
+  `dispatching`, `running`, `review`) whose `goal_version` is older than
+  `goal.version` get `goal_stale: true`.
 - `gui/init.ts` calls `defineWindow(setup(ctx: WindowContext))` once per window,
-  adds a `session.header` cache-status slot (its popup sits at `window.overlay`)
-  and the `board` panel, and renders them with declarative `ui.*` nodes and
-  `view.Memo`. The window half calls
+  adds a `composer.toolbar` cache-status slot (its popup sits at
+  `window.overlay`) and the `board` instance panel with a pinned `board` tab
+  (`list() => [{ instance: "board", title: "Board", pinned: true }]`), and
+  renders them with declarative `ui.*` nodes and `view.Memo`. Both renderers
+  sync the routed `sessionId` on every render (outside `view.Memo`), refresh
+  immediately on a session change and never call the snapshot RPC with an empty
+  session id. The window half calls
   `Server.RpcAsync("gui", "snapshot", { sessionID })` for board data and uses
   `task.delay` polling (never `*Async` inside a synchronous render callback).
   Cache status reads `GET /api/session` and `GET /api/session/<id>`, unwrapping
   V2 `{ data: [...] }` / `{ data: {...} }` envelopes (bare arrays/objects are
   still accepted).
 - `gui/app.ts` calls `defineApp(setup(ctx: AppContext))` once per process.
-- The Board panel shows Columns / Pipeline / Done views, status-coloured task
+- The Board panel shows Columns and Pipeline views, status-coloured task
   cards and a detail popup with related messages and an open-session action.
-  Above the views it renders the frozen `## Goal (v<N>)` block (verbatim headline
-  plus up to 12 exact constraints) when an expanded goal is attached, or the
+  Above the views it renders the `## Goal (v<N>)` block (headline, up to 12
+  constraints, the source prompt, and Architecture / Non-goals / Open gaps
+  sections from the expansion) when an expanded goal is attached, or the
   exact `[board] GOAL SUGGESTED: no expanded goal attached. Call board_goal_set with source_prompt and expanded=true before deployable work.` advisory;
   active tasks stamped under an older goal version get a `stale` badge and popup
   `goal` row. The cache-status slot polls the session list and main/child
@@ -86,8 +93,8 @@ the GUI plugin.
   cancel or verdict controls.
 - **Local server state.** `"gui".snapshot` reads the board JSON files on the
   local machine through the `server-rpc` capability; it does not proxy board
-  state from a remote host. Only the five displayable goal fields reach the GUI;
-  `source_prompt` and `expansion` stay out of the snapshot.
+  state from a remote host. The snapshot exposes the capped goal fields
+  (`source_prompt` up to 4000 chars and `expansion` lists up to 12 x 200 chars).
 - **Desktop and web host.** The `gui/` script folder is self-contained (all
   relative imports stay inside `gui/`), so it loads in the OpenCode Desktop and
   web host through `./gui-experimental` (`gui/plugin.toml`) with `server-rpc`
@@ -118,7 +125,8 @@ node plugins/gui/web/server.mjs
 
 Open `http://127.0.0.1:4317`. The page is read-only and renders the session
 picker, the kanban / pipeline / done task views, the frozen `## Goal (v<N>)`
-block (with the `GOAL SUGGESTED` advisory when no expanded goal is attached),
+block (headline, constraints, source prompt and expansion lists; with the
+`GOAL SUGGESTED` advisory when no expanded goal is attached),
 related messages and the task detail popup, plus the cache-status summary with
 its popup. Board data refreshes every 12s; session and cache polls run every
 15s.

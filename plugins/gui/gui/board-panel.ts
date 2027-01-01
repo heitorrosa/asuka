@@ -19,7 +19,7 @@ const COLORS = {
   failed: "#ef4444",
 }
 
-type Mode = "columns" | "pipeline" | "done"
+type Mode = "columns" | "pipeline"
 
 const state = {
   root: "",
@@ -31,12 +31,13 @@ const state = {
   selected: null as string | null,
   detail: null as any,
   older: 0,
-  doneOpen: false,
 }
 
 let signal: any = null
 let disposed = false
 let cancelTimer: any = null
+let sessionId = ""
+let generation = 0
 
 function same(a: any, b: any): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -152,16 +153,31 @@ function goalSection() {
   }
   const version = Math.floor(Number(g.version))
   const headline = typeof g.headline === "string" && g.headline.trim() ? g.headline : ""
-  const constraints = Array.isArray(g.constraints)
-    ? g.constraints.filter((c: any) => typeof c === "string" && c.trim()).slice(0, 12)
-    : []
-  const lines = [`## Goal (v${version})`]
-  if (headline) lines.push(headline)
-  for (const c of constraints) lines.push(`- ${c}`)
+  const items = (v: any) =>
+    Array.isArray(v)
+      ? v.filter((c: any) => typeof c === "string" && c.trim()).slice(0, 12).map((c: any) => String(c).slice(0, 200))
+      : []
+  const constraints = items(g.constraints)
+  const prompt = typeof g.source_prompt === "string" ? g.source_prompt.slice(0, 4000).trim() : ""
+  const exp = g.expansion && typeof g.expansion === "object" ? g.expansion : {}
+  const sections: [string, string[]][] = [
+    ["Architecture", items(exp.architecture)],
+    ["Non-goals", items(exp.non_goals)],
+    ["Open gaps", items(exp.open_gaps)],
+  ]
+  const lines: { text: string; dim?: boolean; bullet?: boolean }[] = [{ text: `## Goal (v${version})`, dim: true }]
+  if (headline) lines.push({ text: headline })
+  for (const c of constraints) lines.push({ text: `- ${c}`, bullet: true })
+  if (prompt) lines.push({ text: `Source prompt: ${prompt}` })
+  for (const [label, list] of sections) {
+    if (list.length === 0) continue
+    lines.push({ text: `${label}:` })
+    for (const item of list) lines.push({ text: `- ${item}`, bullet: true })
+  }
   return ui.col({ px: 10, py: 6, gap: 2, border: "border-weak" },
-    lines.map((line, i) => ui.text(line, {
+    lines.map((line, i) => ui.text(line.text, {
       size: i === 0 ? 10 : 11,
-      color: i === 0 ? "text-weaker" : "text-strong",
+      color: line.dim ? "text-weaker" : line.bullet ? "text-base" : "text-strong",
       wrap: true,
     })))
 }
@@ -260,41 +276,6 @@ function pipeline(view: any) {
           }),
         ])
       : ui.spacer(),
-  ])
-}
-
-function doneView(view: any) {
-  const done = state.tasks.filter(isDone).sort((a, b) => taskTime(b) - taskTime(a)).slice(0, 50)
-  return ui.col({ gap: 6, scrollY: true, px: 8, py: 6 }, [
-    ui.row({ gap: 8, align: "center" }, [
-      ui.text("Done ({1})", done.length, { size: 11, weight: "semibold", color: "text-base" }),
-      ui.button({
-        text: "Back to board",
-        variant: "ghost",
-        onPress: view.Handler(() => set({ mode: "columns" })),
-      }),
-    ]),
-    ...done.map((t) =>
-      ui.row(
-        {
-          key: String(t?.id ?? ""),
-          gap: 8,
-          px: 8,
-          py: 6,
-          fill: "surface-1",
-          radius: 6,
-          cursor: "pointer",
-          onPress: view.Handler(() => set({ selected: String(t?.id ?? ""), detail: null })),
-        },
-        [
-          ui.text(glyphOf(t), { size: 11, color: statusColor(String(t?.status ?? "")) }),
-          ui.text(String(t?.title ?? t?.id ?? ""), { size: 11, color: "text-strong", grow: 1, truncate: true }),
-          ...(t?.goal_stale === true ? [staleBadge()] : []),
-          ui.text(String(t?.status ?? ""), { size: 10, color: "text-weak" }),
-          ui.text(fmtTime(t?.ended_at ?? t?.updated_at), { size: 10, color: "text-weaker" }),
-        ],
-      ),
-    ),
   ])
 }
 
@@ -432,9 +413,19 @@ export function installBoardPanel(ctx: any) {
   signal = ctx.CreateSignal()
   const server = ctx.GetService("Server")
   const tabs = ctx.GetService("Tabs")
-  let sessionId = ""
+  sessionId = ""
+  generation = 0
   disposed = false
   cancelTimer = null
+  state.root = ""
+  state.goal = null
+  state.tasks = []
+  state.messages = []
+  state.error = ""
+  state.mode = "columns"
+  state.selected = null
+  state.detail = null
+  state.older = 0
   ctx.Disposing?.Connect?.(() => {
     disposed = true
     cancelTimer?.cancel?.()
@@ -442,9 +433,12 @@ export function installBoardPanel(ctx: any) {
   })
 
   async function refresh() {
+    const gen = generation
+    const id = sessionId
+    if (!id) return
     try {
-      const res = await server.RpcAsync("gui", "snapshot", { sessionID: sessionId })
-      if (disposed) return
+      const res = await server.RpcAsync("gui", "snapshot", { sessionID: id })
+      if (disposed || gen !== generation || id !== sessionId) return
       if (!res?.ok) {
         set({ error: res?.error || `HTTP ${res?.status ?? 0}` })
         return
@@ -458,16 +452,29 @@ export function installBoardPanel(ctx: any) {
         error: "",
       })
     } catch (e: any) {
-      if (!disposed) set({ error: String(e?.message ?? e) })
+      if (!disposed && gen === generation && id === sessionId) set({ error: String(e?.message ?? e) })
     }
   }
 
-  function tick() {
-    if (disposed) return
+  function tick(gen: number) {
+    if (disposed || gen !== generation) return
     cancelTimer = null
     void refresh().finally(() => {
-      if (!disposed) cancelTimer = task.delay(AUTO_REFRESH_SECONDS, tick)
+      if (disposed || gen !== generation || cancelTimer) return
+      cancelTimer = task.delay(AUTO_REFRESH_SECONDS, () => tick(gen))
     })
+  }
+
+  function syncSession(id: string) {
+    if (disposed || !id || id === sessionId) return
+    sessionId = id
+    generation++
+    const gen = generation
+    cancelTimer?.cancel?.()
+    cancelTimer = null
+    set({ root: "", goal: null, tasks: [], messages: [], error: "", selected: null, detail: null, older: 0, mode: "columns" })
+    cancelTimer = task.delay(AUTO_REFRESH_SECONDS, () => tick(gen))
+    void refresh()
   }
 
   ctx.AddPanel({
@@ -479,9 +486,10 @@ export function installBoardPanel(ctx: any) {
     wide: true,
     width: 420,
     mobile: { title: "Board", order: 100, kind: "tab" },
+    list: () => [{ instance: "board", title: "Board", pinned: true }],
     render(view: any, props: any) {
+      syncSession(String(props?.sessionId ?? ""))
       return view.Memo("board", signal.Version(), () => {
-        sessionId = props?.sessionId ?? ""
         return ui.frame({ direction: "col", w: "full", h: "full", fill: "bg-base" }, [
           ui.row({ gap: 8, px: 10, py: 7, align: "center", border: "border-weak" }, [
             ui.text("Board", { size: 13, weight: "semibold", color: "text-strong" }),
@@ -497,23 +505,13 @@ export function installBoardPanel(ctx: any) {
               variant: state.mode === "pipeline" ? "primary" : "ghost",
               onPress: view.Handler(() => set({ mode: "pipeline" })),
             }),
-            ui.button({
-              text: state.doneOpen ? "Back" : "Done",
-              variant: state.mode === "done" ? "primary" : "ghost",
-              onPress: view.Handler(() => {
-                if (state.mode === "done") set({ mode: "columns", doneOpen: false })
-                else set({ mode: "done", doneOpen: true })
-              }),
-            }),
           ]),
           goalSection(),
           state.error ? ui.text(state.error, { size: 10, color: "status-danger", px: 10, py: 4 }) : ui.spacer({ h: 0 }),
           ui.col({ grow: 1, scrollY: true }, [
             state.mode === "columns"
               ? ui.row({ gap: 8, px: 8, py: 8, grow: 1 }, COLUMNS.map((c) => column(view, c)))
-              : state.mode === "pipeline"
-                ? pipeline(view)
-                : doneView(view),
+              : pipeline(view),
             messagesSection(view),
           ]),
           popup(view, tabs, props),
@@ -521,7 +519,4 @@ export function installBoardPanel(ctx: any) {
       })
     },
   })
-
-  void refresh()
-  if (!disposed) cancelTimer = task.delay(AUTO_REFRESH_SECONDS, tick)
 }

@@ -176,12 +176,24 @@ function goalLines() {
   if (!g || g.expanded !== true || !(Number(g.version) > 0)) return null
   const version = Math.floor(Number(g.version))
   const headline = typeof g.headline === "string" && g.headline.trim() ? g.headline : ""
-  const constraints = Array.isArray(g.constraints)
-    ? g.constraints.filter((c) => typeof c === "string" && c.trim()).slice(0, 12)
-    : []
+  const items = (v) =>
+    Array.isArray(v) ? v.filter((c) => typeof c === "string" && c.trim()).slice(0, 12).map((c) => c.slice(0, 200)) : []
+  const constraints = items(g.constraints)
+  const prompt = typeof g.source_prompt === "string" ? g.source_prompt.slice(0, 4000).trim() : ""
+  const exp = g.expansion && typeof g.expansion === "object" ? g.expansion : {}
   const lines = [`## Goal (v${version})`]
   if (headline) lines.push(headline)
   for (const c of constraints) lines.push(`- ${c}`)
+  if (prompt) lines.push(`Source prompt: ${prompt}`)
+  for (const [label, list] of [
+    ["Architecture", items(exp.architecture)],
+    ["Non-goals", items(exp.non_goals)],
+    ["Open gaps", items(exp.open_gaps)],
+  ]) {
+    if (list.length === 0) continue
+    lines.push(`${label}:`)
+    for (const item of list) lines.push(`- ${item}`)
+  }
   return lines
 }
 

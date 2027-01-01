@@ -10,6 +10,8 @@ const MAX_TASKS = 200
 const MAX_MESSAGES = 100
 const MAX_LIST = 12
 const MAX_TEXT = 500
+const MAX_GOAL_ITEM = 200
+const MAX_GOAL_PROMPT = 4000
 const TASK_KEYS = [
   "id", "status", "title", "agent", "attempts", "session_id", "session_ids",
   "worktree", "deps", "files_touched", "evidence", "last_verdict",
@@ -44,18 +46,31 @@ function project(src: any, keys: string[]): any {
   return out
 }
 
+function goalList(v: any): string[] {
+  if (!Array.isArray(v)) return []
+  return v
+    .filter((c: any) => typeof c === "string")
+    .slice(0, MAX_LIST)
+    .map((c: string) => c.slice(0, MAX_GOAL_ITEM))
+}
+
 function extractGoal(msgs: any) {
   const raw = !Array.isArray(msgs) && msgs && typeof msgs.goal === "object" && msgs.goal ? msgs.goal : null
   if (!raw) return null
   const version = Number(raw.version)
+  const expansion = raw.expansion && typeof raw.expansion === "object" ? raw.expansion : {}
   return {
     version: Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0,
     headline: typeof raw.headline === "string" ? raw.headline : "",
-    constraints: Array.isArray(raw.constraints)
-      ? raw.constraints.filter((c: any) => typeof c === "string").slice(0, MAX_LIST)
-      : [],
+    constraints: goalList(raw.constraints),
     updated_at: typeof raw.updated_at === "number" && Number.isFinite(raw.updated_at) ? raw.updated_at : null,
     expanded: raw.expanded === true,
+    source_prompt: typeof raw.source_prompt === "string" ? raw.source_prompt.slice(0, MAX_GOAL_PROMPT) : "",
+    expansion: {
+      architecture: goalList(expansion.architecture),
+      non_goals: goalList(expansion.non_goals),
+      open_gaps: goalList(expansion.open_gaps),
+    },
   }
 }
 
