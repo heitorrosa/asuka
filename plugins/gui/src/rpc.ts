@@ -4,6 +4,7 @@ const STR = { type: "string" }
 const NUM_OR_STR = { type: ["number", "string"] }
 const NUM_OR_STR_OR_NULL = { type: ["number", "string", "null"] }
 const STR_LIST = { type: "array", items: { type: "string" }, maxItems: 12 }
+const GOAL_LIST = { type: "array", items: { type: "string", maxLength: 200 }, maxItems: 12 }
 const EVIDENCE = { type: ["string", "array"], items: { type: "string" }, maxItems: 12 }
 
 export const Board = Rpc.define({
@@ -74,11 +75,25 @@ export const Board = Rpc.define({
             properties: {
               version: { type: "number" },
               headline: STR,
-              constraints: STR_LIST,
+              constraints: GOAL_LIST,
               updated_at: { type: ["number", "null"] },
               expanded: { type: "boolean" },
+              source_prompt: { type: "string", maxLength: 4000 },
+              expansion: {
+                type: "object",
+                properties: {
+                  architecture: GOAL_LIST,
+                  non_goals: GOAL_LIST,
+                  open_gaps: GOAL_LIST,
+                },
+                required: ["architecture", "non_goals", "open_gaps"],
+                additionalProperties: false,
+              },
             },
-            required: ["version", "headline", "constraints", "updated_at", "expanded"],
+            required: [
+              "version", "headline", "constraints", "updated_at", "expanded",
+              "source_prompt", "expansion",
+            ],
             additionalProperties: false,
           },
         },

@@ -102,6 +102,8 @@ function realisticSnapshot(overrides = {}) {
       constraints: ["C1", "C2"],
       updated_at: 1700000000000,
       expanded: true,
+      source_prompt: "Audit the rice and report gaps",
+      expansion: { architecture: ["A1"], non_goals: ["N1"], open_gaps: ["G1"] },
     },
     ...overrides,
   }
@@ -139,6 +141,26 @@ test("snapshot output schema rejects wrong types and over-long evidence arrays",
 
   const extraProp = realisticSnapshot({ tasks: [realisticTask({ secret: "x" })] })
   assert.ok(validate(schema, extraProp).some((e) => e.includes("Unexpected property 'secret'")), "additionalProperties stays closed")
+
+  const missingGoalFields = realisticSnapshot({
+    goal: { version: 1, headline: "h", constraints: [], updated_at: null, expanded: true },
+  })
+  const missingErrors = validate(schema, missingGoalFields)
+  assert.ok(missingErrors.some((e) => e.includes("'source_prompt'")), "source_prompt required")
+  assert.ok(missingErrors.some((e) => e.includes("'expansion'")), "expansion required")
+
+  const badExpansion = realisticSnapshot({
+    goal: { ...realisticSnapshot().goal, expansion: { architecture: "A1", non_goals: [], open_gaps: [] } },
+  })
+  assert.ok(validate(schema, badExpansion).some((e) => e.includes("expansion.architecture")), "expansion arrays typed")
+
+  const tooManyGoalItems = realisticSnapshot({
+    goal: {
+      ...realisticSnapshot().goal,
+      expansion: { architecture: Array.from({ length: 13 }, (_, i) => `a${i}`), non_goals: [], open_gaps: [] },
+    },
+  })
+  assert.ok(validate(schema, tooManyGoalItems).some((e) => e.includes("at most 12")), "expansion arrays capped at 12")
 })
 
 test("readBoardSnapshot output validates against the RPC schema with real-shaped board files", async () => {
@@ -152,7 +174,15 @@ test("readBoardSnapshot output validates against the RPC schema with real-shaped
     fs.writeFileSync(`${dir}/ses_root.json`, JSON.stringify({
       root: "ses_root",
       messages: [{ id: "msg-1", seq: 1, from: "main", to: "ALL", type: "INFO", body: "hello", ts: 1700000000000 }],
-      goal: { version: 2, headline: "Goal", constraints: ["C1"], updated_at: 1700000000000, expanded: true },
+      goal: {
+        version: 2,
+        headline: "Goal",
+        constraints: ["C1"],
+        updated_at: 1700000000000,
+        expanded: true,
+        source_prompt: "Verbose source prompt",
+        expansion: { architecture: ["A1"], non_goals: ["N1"], open_gaps: ["G1"] },
+      },
     }))
     fs.writeFileSync(`${dir}/ses_root.tasks.json`, JSON.stringify({
       tasks: {
@@ -167,6 +197,8 @@ test("readBoardSnapshot output validates against the RPC schema with real-shaped
     assert.equal(typeof snap.tasks.find((t) => t.id === "t-1").evidence, "string")
     assert.ok(Array.isArray(snap.tasks.find((t) => t.id === "t-2").evidence))
     assert.ok(snap.tasks.find((t) => t.id === "t-3").evidence.length <= 12)
+    assert.equal(snap.goal.source_prompt, "Verbose source prompt")
+    assert.deepEqual(snap.goal.expansion, { architecture: ["A1"], non_goals: ["N1"], open_gaps: ["G1"] })
     assert.deepEqual(validate(Board.methods.snapshot.output, snap), [])
   } finally {
     if (oldHome === undefined) delete process.env.HOME

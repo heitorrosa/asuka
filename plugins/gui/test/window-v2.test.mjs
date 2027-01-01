@@ -187,7 +187,7 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot, stableHttp = false
   }
 }
 
-test("window half registers session.header slot, board panel and polls snapshot", async () => {
+test("window half registers composer.toolbar slot, pinned board panel and polls snapshot", async () => {
   const rpcCalls = []
   const httpCalls = []
   const tabsOpened = []
@@ -197,18 +197,34 @@ test("window half registers session.header slot, board panel and polls snapshot"
   assert.equal(mod.default.kind, "window")
   mod.default.setup(ctx)
 
-  const headerSlot = ctx.slots.find((s) => s.at === "session.header")
+  const headerSlot = ctx.slots.find((s) => s.at === "composer.toolbar")
   const panel = ctx.panels.find((p) => p.id === "board")
-  assert.ok(headerSlot, "session.header slot registered")
+  assert.ok(headerSlot, "composer.toolbar slot registered")
+  assert.equal(ctx.slots.find((s) => s.id === "cache-status")?.at, "composer.toolbar")
+  assert.ok(!ctx.slots.some((s) => s.at === "session.header"), "no session.header slot registered")
   assert.ok(!ctx.slots.some((s) => s.at === "window.bottom"), "no window.bottom slot registered")
   assert.ok(panel, "board panel registered")
-  assert.ok(rpcCalls.some(([id, method]) => id === "gui" && method === "snapshot"), "snapshot RPC called")
-  assert.ok(httpCalls.some(([method, path]) => method === "GET" && path === "/api/session"), "session GET called")
-  assert.ok(timers.some((t) => t.seconds === 15), "15s cache poll")
-  assert.ok(timers.some((t) => t.seconds === 12), "12s board poll")
+  assert.equal(typeof panel.list, "function", "board panel is an instance panel")
+  const tabs = panel.list("ses_main0001", {})
+  assert.equal(tabs.length, 1)
+  assert.equal(tabs[0].instance, "board")
+  assert.equal(tabs[0].pinned, true, "board tab is pinned")
+  assert.equal(rpcCalls.length, 0, "no snapshot RPC before a session renders")
+  assert.equal(httpCalls.length, 0, "no cache GET before a session renders")
+  assert.equal(timers.length, 0, "no poll timers before a session renders")
 
-  await new Promise((resolve) => setImmediate(resolve))
   const v = view()
+  headerSlot.render(v, { sessionId: "ses_main0001" })
+  assert.ok(timers.some((t) => t.seconds === 15), "15s cache poll")
+  assert.ok(rpcCalls.every(([, , input]) => input.sessionID === "ses_main0001"), "no empty-session RPC")
+  panel.render(v, { sessionId: "ses_main0001" })
+  assert.ok(timers.some((t) => t.seconds === 12), "12s board poll")
+  assert.equal(rpcCalls[0][0], "gui")
+  assert.equal(rpcCalls[0][1], "snapshot")
+  assert.equal(rpcCalls[0][2].sessionID, "ses_main0001", "first render triggers snapshot with real sessionId")
+  assert.ok(httpCalls.some(([method, path]) => method === "GET" && path === "/api/session"), "session GET called")
+  await new Promise((resolve) => setImmediate(resolve))
+
   const bottomTree = headerSlot.render(v, { sessionId: "ses_main0001" })
   assert.ok(labels(bottomTree).some((s) => s.includes("tok · cache hit")), "cache status label rendered")
   assert.equal(labels(bottomTree).filter((s) => s === "cache status: unavailable").length, 0, "no unavailable label")
@@ -227,13 +243,13 @@ test("window half registers session.header slot, board panel and polls snapshot"
   assert.ok(labels(tree).includes("Board"))
   assert.ok(labels(tree).includes("Implement G2"))
   assert.ok(labels(tree).includes("Ready") && labels(tree).includes("Working") && labels(tree).includes("Review"))
+  assert.ok(!labels(tree).includes("Back") && !labels(tree).some((s) => s.startsWith("Done (")))
 
   await press(tree, "Pipeline")
-  assert.ok(labels(panel.render(v, { sessionId: "ses_main0001" })).includes("Stage"))
-  await press(panel.render(v, { sessionId: "ses_main0001" }), "Done")
-  assert.ok(labels(panel.render(v, { sessionId: "ses_main0001" })).some((s) => s.startsWith("Done (")))
-
-  await press(panel.render(v, { sessionId: "ses_main0001" }), "Back")
+  const pipe = panel.render(v, { sessionId: "ses_main0001" })
+  assert.ok(labels(pipe).includes("Stage"))
+  assert.ok(!labels(pipe).includes("Back") && !labels(pipe).some((s) => s.startsWith("Done (")))
+  await press(pipe, "Columns")
   const columns = panel.render(v, { sessionId: "ses_main0001" })
   const card = find(columns, (n) => n.kind === "box" && labels(n).includes("Implement G2"))[0]
   await card.args[0].onPress()
@@ -252,9 +268,18 @@ test("window half registers session.header slot, board panel and polls snapshot"
   for (const t of timers.filter((t) => !t.cancelled)) t.callback()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(rpcCalls.length > before, "poll triggers snapshot refresh")
+
+  const beforeSwitchGets = httpCalls.length
+  panel.render(v, { sessionId: "ses_other0002" })
+  headerSlot.render(v, { sessionId: "ses_other0002" })
+  await new Promise((resolve) => setImmediate(resolve))
+  const lastRpc = rpcCalls.at(-1)
+  assert.equal(lastRpc[2].sessionID, "ses_other0002", "session switch refetches snapshot")
+  assert.ok(httpCalls.slice(beforeSwitchGets).some(([method, path]) => method === "GET" && path === "/api/session"), "session switch refetches cache")
+  assert.ok(rpcCalls.every(([, , input]) => input && input.sessionID), "no empty-session snapshot RPC")
 })
 
-test("board panel renders goal headline, constraints, stale badge and polls goal version", async () => {
+test("board panel renders goal fields, stale badge and polls goal version", async () => {
   const rpcCalls = []
   const httpCalls = []
   const tabsOpened = []
@@ -265,7 +290,7 @@ test("board panel renders goal headline, constraints, stale badge and polls goal
     updated_at: 1700000000,
     expanded: true,
     source_prompt: "TOP_SECRET_SOURCE_PROMPT",
-    expansion: { architecture: ["TOP_SECRET_ARCH"], non_goals: [], open_gaps: [] },
+    expansion: { architecture: ["TOP_SECRET_ARCH"], non_goals: ["TOP_SECRET_NON_GOAL"], open_gaps: ["TOP_SECRET_GAP"] },
   }
   let currentGoal = initialGoal
   const ctx = makeCtx({
@@ -285,10 +310,11 @@ test("board panel renders goal headline, constraints, stale badge and polls goal
   const initUrl = pathToFileURL(fileURLToPath(new URL("../gui/init.ts", import.meta.url))).href
   const mod = await import(initUrl)
   mod.default.setup(ctx)
-  await new Promise((resolve) => setImmediate(resolve))
   const v = view()
   const panel = ctx.panels.find((p) => p.id === "board")
   const render = () => panel.render(v, { sessionId: "ses_main0001" })
+  render()
+  await new Promise((resolve) => setImmediate(resolve))
   const tree = render()
   const ls = labels(tree)
 
@@ -296,7 +322,13 @@ test("board panel renders goal headline, constraints, stale badge and polls goal
   assert.ok(ls.includes("Ship explicit main-only Goal Expansion"))
   assert.ok(ls.includes("- Keep renderGoalBlock exact"))
   assert.ok(ls.includes("- No silent paraphrase"))
-  assert.ok(!ls.some((s) => s.includes("TOP_SECRET")), "no source_prompt/expansion text rendered")
+  assert.ok(ls.includes("Source prompt: TOP_SECRET_SOURCE_PROMPT"))
+  assert.ok(ls.includes("Architecture:"))
+  assert.ok(ls.includes("- TOP_SECRET_ARCH"))
+  assert.ok(ls.includes("Non-goals:"))
+  assert.ok(ls.includes("- TOP_SECRET_NON_GOAL"))
+  assert.ok(ls.includes("Open gaps:"))
+  assert.ok(ls.includes("- TOP_SECRET_GAP"))
   assert.ok(!ls.includes(GOAL_ADVISORY))
   assert.equal(ls.filter((s) => s === "stale").length, 1, "stale marker only on active stale task")
   const staleCard = find(tree, (n) => n.kind === "box" && labels(n).includes("Active stale task"))[0]
@@ -307,12 +339,9 @@ test("board panel renders goal headline, constraints, stale badge and polls goal
   await press(tree, "Pipeline")
   const pipe = render()
   assert.ok(labels(pipe).includes("## Goal (v3)"))
+  assert.ok(labels(pipe).includes("- TOP_SECRET_ARCH"))
   assert.equal(labels(pipe).filter((s) => s === "stale").length, 1)
-  await press(pipe, "Done")
-  const done = render()
-  assert.ok(labels(done).includes("## Goal (v3)"))
-  assert.equal(labels(done).filter((s) => s === "stale").length, 0)
-  await press(render(), "Back")
+  await press(pipe, "Columns")
   const columns = render()
   const card = find(columns, (n) => n.kind === "box" && labels(n).includes("Active stale task"))[0]
   await card.args[0].onPress()
@@ -341,6 +370,9 @@ test("identical polls do not bump signal version and Disposing cancels both poll
   const initUrl = pathToFileURL(fileURLToPath(new URL("../gui/init.ts", import.meta.url))).href
   const mod = await import(initUrl)
   mod.default.setup(ctx)
+  const v = view()
+  ctx.slots.find((s) => s.id === "cache-status").render(v, { sessionId: "ses_main0001" })
+  ctx.panels.find((p) => p.id === "board").render(v, { sessionId: "ses_main0001" })
   await new Promise((resolve) => setImmediate(resolve))
 
   const versions = () => ctx.signals.map((s) => s.Version())
@@ -412,7 +444,7 @@ test("readBoardSnapshot projects bounded task and message fields", async () => {
   }
 })
 
-test("readBoardSnapshot extracts five goal fields and stamps goal_stale on active tasks only", async () => {
+test("readBoardSnapshot extracts goal fields and stamps goal_stale on active tasks only", async () => {
   const tmp = fs.mkdtempSync("/tmp/opencode/gui-goal-")
   const oldHome = process.env.HOME
   process.env.HOME = tmp
@@ -426,11 +458,15 @@ test("readBoardSnapshot extracts five goal fields and stamps goal_stale on activ
       goal: {
         version: 2,
         headline: "Exact headline",
-        constraints: ["C1"],
+        constraints: ["C1", "c".repeat(300)],
         updated_at: 1700000000,
         expanded: true,
-        source_prompt: "SECRET_SOURCE_PROMPT",
-        expansion: { open_gaps: ["SECRET_GAP"] },
+        source_prompt: "SECRET_SOURCE_PROMPT" + "p".repeat(4500),
+        expansion: {
+          architecture: Array.from({ length: 15 }, (_, i) => `SECRET_ARCH_${i}_` + "a".repeat(300)),
+          non_goals: ["SECRET_NON_GOAL"],
+          open_gaps: ["SECRET_GAP"],
+        },
       },
     }))
     fs.writeFileSync(`${dir}/ses_root.tasks.json`, JSON.stringify({
@@ -443,12 +479,23 @@ test("readBoardSnapshot extracts five goal fields and stamps goal_stale on activ
     const indexUrl = pathToFileURL(fileURLToPath(new URL("../src/index.ts", import.meta.url))).href
     const { readBoardSnapshot } = await import(indexUrl)
     const snap = await readBoardSnapshot("ses_root")
-    assert.deepEqual(Object.keys(snap.goal).sort(), ["constraints", "expanded", "headline", "updated_at", "version"])
+    assert.deepEqual(
+      Object.keys(snap.goal).sort(),
+      ["constraints", "expanded", "expansion", "headline", "source_prompt", "updated_at", "version"],
+    )
     assert.equal(snap.goal.expanded, true)
+    assert.equal(snap.goal.source_prompt.length, 4000, "source_prompt capped at 4000")
+    assert.ok(snap.goal.source_prompt.startsWith("SECRET_SOURCE_PROMPT"))
+    assert.equal(snap.goal.constraints.length, 2)
+    assert.ok(snap.goal.constraints.every((c) => c.length <= 200), "constraints capped at 200 chars")
+    assert.equal(snap.goal.expansion.architecture.length, 12, "expansion array capped at 12")
+    assert.ok(snap.goal.expansion.architecture.every((c) => c.length <= 200), "expansion items capped at 200 chars")
+    assert.deepEqual(snap.goal.expansion.non_goals, ["SECRET_NON_GOAL"])
+    assert.deepEqual(snap.goal.expansion.open_gaps, ["SECRET_GAP"])
     assert.equal(snap.tasks.find((t) => t.id === "t-a").goal_stale, true)
     assert.equal("goal_stale" in snap.tasks.find((t) => t.id === "t-b"), false)
     assert.equal("goal_stale" in snap.tasks.find((t) => t.id === "t-c"), false)
-    assert.ok(!JSON.stringify(snap).includes("SECRET"))
+    assert.ok(!JSON.stringify(snap.tasks).includes("SECRET"))
   } finally {
     if (oldHome === undefined) delete process.env.HOME
     else process.env.HOME = oldHome
@@ -456,23 +503,27 @@ test("readBoardSnapshot extracts five goal fields and stamps goal_stale on activ
   }
 })
 
-test("cache-status slot is at session.header and unwraps V2 {data} envelopes", async () => {
+test("cache-status slot is at composer.toolbar and unwraps V2 {data} envelopes", async () => {
   const rpcCalls = []
   const httpCalls = []
   const ctx = makeCtx({ rpcCalls, httpCalls, stableHttp: true })
   const initUrl = pathToFileURL(fileURLToPath(new URL("../gui/init.ts", import.meta.url))).href
   const mod = await import(initUrl)
   mod.default.setup(ctx)
-  await new Promise((resolve) => setImmediate(resolve))
 
   const slot = ctx.slots.find((s) => s.id === "cache-status")
   assert.ok(slot, "cache-status slot registered")
-  assert.equal(slot.at, "session.header")
+  assert.equal(slot.at, "composer.toolbar")
+  assert.ok(!ctx.slots.some((s) => s.at === "session.header"), "no session.header slot")
   assert.ok(ctx.slots.find((s) => s.id === "cache-status-popup" && s.at === "window.overlay"), "popup at window.overlay")
 
-  const ls = labels(slot.render(view(), { sessionId: "ses_main0001" }))
+  const v = view()
+  slot.render(v, { sessionId: "ses_main0001" })
+  await new Promise((resolve) => setImmediate(resolve))
+  const ls = labels(slot.render(v, { sessionId: "ses_main0001" }))
   assert.ok(ls.includes("630 tok · cache hit 73% (75%)"), `summary from {data:[...]}/{data:{...}}: ${JSON.stringify(ls)}`)
   assert.ok(!ls.some((s) => s === "cache status: unavailable"), "no duplicate unavailable text")
+  assert.ok(rpcCalls.length === 0, "cache slot does not call snapshot RPC")
 })
 
 test("gui/ script folder is self-contained: relative imports stay inside gui/", () => {

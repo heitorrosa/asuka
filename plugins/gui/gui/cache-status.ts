@@ -27,6 +27,8 @@ const state = {
 let signal: any = null
 let disposed = false
 let cancelTimer: any = null
+let sessionId = ""
+let generation = 0
 
 function same(a: any, b: any): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -99,11 +101,11 @@ async function fetchSummary(server: any, sessionId: string): Promise<Summary | n
     return get(server, path)
   }
 
+  if (!sessionId) return null
   const rawSessions = await getBounded(API)
   const sessions = Array.isArray(rawSessions) ? rawSessions : rawSessions?.data
   if (!Array.isArray(sessions)) return null
-  const main = (sessionId && sessions.find((s: any) => s.id === sessionId)) ||
-    sessions.find((s: any) => !s.parentID) || sessions[0]
+  const main = sessions.find((s: any) => s.id === sessionId)
   if (!main) return null
 
   const rawMain = await getBounded(`${API}/${encodeURIComponent(main.id)}`)
@@ -229,7 +231,7 @@ function popup(view: any) {
   return ui.box({ w: "full", h: "full", fill: "bg-base", opacity: 0.6, onPress: close }, [
     ui.frame(
       {
-        pin: { right: 16, bottom: 44 },
+        pin: { right: 16, bottom: 80 },
         w: 300,
         fill: "surface-1",
         border: "border-strong",
@@ -246,9 +248,13 @@ function popup(view: any) {
 export function installCacheStatus(ctx: any) {
   signal = ctx.CreateSignal()
   const server = ctx.GetService("Server")
-  let sessionId = ""
+  sessionId = ""
+  generation = 0
   disposed = false
   cancelTimer = null
+  state.summary = null
+  state.error = ""
+  state.popup = false
   ctx.Disposing?.Connect?.(() => {
     disposed = true
     cancelTimer?.cancel?.()
@@ -256,30 +262,46 @@ export function installCacheStatus(ctx: any) {
   })
 
   async function refresh() {
+    const gen = generation
+    const id = sessionId
+    if (!id) return
     try {
-      const summary = await fetchSummary(server, sessionId)
-      if (disposed) return
+      const summary = await fetchSummary(server, id)
+      if (disposed || gen !== generation || id !== sessionId) return
       set({ summary, error: summary ? "" : "cache status: unavailable" })
     } catch (e: any) {
-      if (!disposed) set({ error: String(e?.message ?? e) })
+      if (!disposed && gen === generation && id === sessionId) set({ error: String(e?.message ?? e) })
     }
   }
 
-  function tick() {
-    if (disposed) return
+  function tick(gen: number) {
+    if (disposed || gen !== generation) return
     cancelTimer = null
     void refresh().finally(() => {
-      if (!disposed) cancelTimer = task.delay(POLL_SECONDS, tick)
+      if (disposed || gen !== generation || cancelTimer) return
+      cancelTimer = task.delay(POLL_SECONDS, () => tick(gen))
     })
+  }
+
+  function syncSession(id: string) {
+    if (disposed || !id || id === sessionId) return
+    sessionId = id
+    generation++
+    const gen = generation
+    cancelTimer?.cancel?.()
+    cancelTimer = null
+    set({ summary: null, error: "", popup: false })
+    cancelTimer = task.delay(POLL_SECONDS, () => tick(gen))
+    void refresh()
   }
 
   ctx.AddSlot({
     id: "cache-status",
-    at: "session.header",
+    at: "composer.toolbar",
     order: 100,
     render(view: any, props: any) {
+      syncSession(String(props?.sessionId ?? ""))
       return view.Memo("cache-status", signal.Version(), () => {
-        sessionId = props?.sessionId ?? ""
         const s = state.summary
         return ui.row({ px: 10, py: 3, gap: 6, align: "center" }, [
           ui.button({
@@ -301,7 +323,4 @@ export function installCacheStatus(ctx: any) {
       return view.Memo("cache-status-popup", signal.Version(), () => popup(view))
     },
   })
-
-  void refresh()
-  if (!disposed) cancelTimer = task.delay(POLL_SECONDS, tick)
 }
