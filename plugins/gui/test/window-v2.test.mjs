@@ -142,22 +142,25 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot, stableHttp = false
         return {
           ok: true,
           status: 200,
-          json: [
-            { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + bump, write: 20 } }, cost: 0.12 },
-            { id: "ses_child001", parentID: "ses_main0001" },
-            ...Array.from({ length: 60 }, (_, i) => ({ id: `ses_extra${i}`, parentID: "ses_main0001" })),
-          ],
+          json: {
+            data: [
+              { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + bump, write: 20 } }, cost: 0.12 },
+              { id: "ses_child001", parentID: "ses_main0001" },
+              ...Array.from({ length: 60 }, (_, i) => ({ id: `ses_extra${i}`, parentID: "ses_main0001" })),
+            ],
+            cursor: null,
+          },
         }
       }
       if (path === "/api/session/ses_main0001") {
         return {
           ok: true,
           status: 200,
-          json: { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + bump, write: 20 } }, cost: 0.12 },
+          json: { data: { id: "ses_main0001", tokens: { input: 100, output: 50, cache: { read: 300 + bump, write: 20 } }, cost: 0.12 } },
         }
       }
       if (path === "/api/session/ses_child001") {
-        return { ok: true, status: 200, json: { id: "ses_child001", tokens: { input: 50, output: 10, cache: { read: 100 } } } }
+        return { ok: true, status: 200, json: { data: { id: "ses_child001", tokens: { input: 50, output: 10, cache: { read: 100 } } } } }
       }
       return { ok: true, status: 200, json: {} }
     },
@@ -184,7 +187,7 @@ function makeCtx({ rpcCalls, httpCalls, tabsOpened, snapshot, stableHttp = false
   }
 }
 
-test("window half registers bottom slot, board panel and polls snapshot", async () => {
+test("window half registers session.header slot, board panel and polls snapshot", async () => {
   const rpcCalls = []
   const httpCalls = []
   const tabsOpened = []
@@ -194,9 +197,10 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
   assert.equal(mod.default.kind, "window")
   mod.default.setup(ctx)
 
-  const bottom = ctx.slots.find((s) => s.at === "window.bottom")
+  const headerSlot = ctx.slots.find((s) => s.at === "session.header")
   const panel = ctx.panels.find((p) => p.id === "board")
-  assert.ok(bottom, "window.bottom slot registered")
+  assert.ok(headerSlot, "session.header slot registered")
+  assert.ok(!ctx.slots.some((s) => s.at === "window.bottom"), "no window.bottom slot registered")
   assert.ok(panel, "board panel registered")
   assert.ok(rpcCalls.some(([id, method]) => id === "gui" && method === "snapshot"), "snapshot RPC called")
   assert.ok(httpCalls.some(([method, path]) => method === "GET" && path === "/api/session"), "session GET called")
@@ -205,8 +209,9 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
 
   await new Promise((resolve) => setImmediate(resolve))
   const v = view()
-  const bottomTree = bottom.render(v, { sessionId: "ses_main0001" })
+  const bottomTree = headerSlot.render(v, { sessionId: "ses_main0001" })
   assert.ok(labels(bottomTree).some((s) => s.includes("tok · cache hit")), "cache status label rendered")
+  assert.equal(labels(bottomTree).filter((s) => s === "cache status: unavailable").length, 0, "no unavailable label")
 
   const beforeCacheGets = httpCalls.length
   for (const t of timers.filter((t) => t.seconds === 15 && !t.cancelled)) t.callback()
@@ -215,7 +220,7 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
   assert.ok(tickGets.length > 0 && tickGets.length <= 10, `cache tick GETs bounded: ${tickGets.length}`)
   assert.ok(tickGets.every(([method, p]) => method === "GET" && p.startsWith("/api/session")), "V2 /api/session paths only")
   assert.ok(!tickGets.some(([, p]) => p.endsWith("/message")), "no full transcript refetch")
-  const afterPollLabels = labels(bottom.render(v, { sessionId: "ses_main0001" }))
+  const afterPollLabels = labels(headerSlot.render(v, { sessionId: "ses_main0001" }))
   assert.ok(afterPollLabels.some((s) => s.includes("↑")), `trend arrow rendered: ${JSON.stringify(afterPollLabels)}`)
 
   const tree = panel.render(v, { sessionId: "ses_main0001" })
@@ -237,7 +242,7 @@ test("window half registers bottom slot, board panel and polls snapshot", async 
   assert.ok(labels(detail).some((s) => s.startsWith("Open 11111111")))
 
   await press(detail, "Close")
-  await press(bottom.render(v, { sessionId: "ses_main0001" }), labels(bottom.render(v, { sessionId: "ses_main0001" })).find((s) => s.includes("cache hit")))
+  await press(headerSlot.render(v, { sessionId: "ses_main0001" }), labels(headerSlot.render(v, { sessionId: "ses_main0001" })).find((s) => s.includes("cache hit")))
   const overlay = ctx.slots.find((s) => s.at === "window.overlay")
   assert.ok(overlay, "popup overlay slot registered")
   assert.ok(labels(overlay.render(v, {})).includes("Request"))
@@ -449,6 +454,25 @@ test("readBoardSnapshot extracts five goal fields and stamps goal_stale on activ
     else process.env.HOME = oldHome
     fs.rmSync(tmp, { recursive: true, force: true })
   }
+})
+
+test("cache-status slot is at session.header and unwraps V2 {data} envelopes", async () => {
+  const rpcCalls = []
+  const httpCalls = []
+  const ctx = makeCtx({ rpcCalls, httpCalls, stableHttp: true })
+  const initUrl = pathToFileURL(fileURLToPath(new URL("../gui/init.ts", import.meta.url))).href
+  const mod = await import(initUrl)
+  mod.default.setup(ctx)
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const slot = ctx.slots.find((s) => s.id === "cache-status")
+  assert.ok(slot, "cache-status slot registered")
+  assert.equal(slot.at, "session.header")
+  assert.ok(ctx.slots.find((s) => s.id === "cache-status-popup" && s.at === "window.overlay"), "popup at window.overlay")
+
+  const ls = labels(slot.render(view(), { sessionId: "ses_main0001" }))
+  assert.ok(ls.includes("630 tok · cache hit 73% (75%)"), `summary from {data:[...]}/{data:{...}}: ${JSON.stringify(ls)}`)
+  assert.ok(!ls.some((s) => s === "cache status: unavailable"), "no duplicate unavailable text")
 })
 
 test("gui/ script folder is self-contained: relative imports stay inside gui/", () => {

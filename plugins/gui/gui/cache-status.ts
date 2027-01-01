@@ -99,13 +99,15 @@ async function fetchSummary(server: any, sessionId: string): Promise<Summary | n
     return get(server, path)
   }
 
-  const sessions = await getBounded(API)
+  const rawSessions = await getBounded(API)
+  const sessions = Array.isArray(rawSessions) ? rawSessions : rawSessions?.data
   if (!Array.isArray(sessions)) return null
   const main = (sessionId && sessions.find((s: any) => s.id === sessionId)) ||
     sessions.find((s: any) => !s.parentID) || sessions[0]
   if (!main) return null
 
-  const mainInfo = (await getBounded(`${API}/${encodeURIComponent(main.id)}`)) || main
+  const rawMain = await getBounded(`${API}/${encodeURIComponent(main.id)}`)
+  const mainInfo = rawMain?.data ?? rawMain ?? main
   const mt = tokens(mainInfo)
   const sessionHit = ratio(mt.read, mt.input)
   // shortcut: reqHit uses main session tokens, no transcript GET; upgrade if the host exposes a last-request summary.
@@ -122,7 +124,7 @@ async function fetchSummary(server: any, sessionId: string): Promise<Summary | n
   for (const r of details) {
     if (r.status !== "fulfilled" || !r.value) continue
     reading++
-    const t = tokens(r.value)
+    const t = tokens(r.value?.data ?? r.value)
     subRead += t.read
     subInput += t.input
     subTokens += totalOf(t)
@@ -132,7 +134,7 @@ async function fetchSummary(server: any, sessionId: string): Promise<Summary | n
   const cacheReadTotal = mt.read + subRead
   const cacheWriteTotal = mt.write + details.reduce((sum, r) => {
     if (r.status !== "fulfilled" || !r.value) return sum
-    return sum + tokens(r.value).write
+    return sum + tokens(r.value?.data ?? r.value).write
   }, 0)
   const totalHit = ratio(cacheReadTotal, mt.input + subInput)
   const savedCost = num(mainInfo?.cost) > 0 ? num(mainInfo.cost) : null
@@ -273,7 +275,7 @@ export function installCacheStatus(ctx: any) {
 
   ctx.AddSlot({
     id: "cache-status",
-    at: "window.bottom",
+    at: "session.header",
     order: 100,
     render(view: any, props: any) {
       return view.Memo("cache-status", signal.Version(), () => {
@@ -285,7 +287,7 @@ export function installCacheStatus(ctx: any) {
             variant: "ghost-muted",
             onPress: view.Handler(() => set({ popup: !state.popup })),
           }),
-          state.error ? ui.text(state.error, { size: 10, color: "status-warning" }) : ui.spacer(),
+          state.error && state.error !== label(s) ? ui.text(state.error, { size: 10, color: "status-warning" }) : ui.spacer(),
         ])
       })
     },
