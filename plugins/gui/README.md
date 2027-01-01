@@ -23,10 +23,14 @@ is no dual-host mode.
   (`queued`, `ready`, `dispatching`, `running`, `review`) whose `goal_version`
   is older than `goal.version` get `goal_stale: true`.
 - `gui/init.ts` calls `defineWindow(setup(ctx: WindowContext))` once per window,
-  adds a `window.bottom` slot and the `board` panel, and renders them with
-  declarative `ui.*` nodes and `view.Memo`. The window half calls
+  adds a `session.header` cache-status slot (its popup sits at `window.overlay`)
+  and the `board` panel, and renders them with declarative `ui.*` nodes and
+  `view.Memo`. The window half calls
   `Server.RpcAsync("gui", "snapshot", { sessionID })` for board data and uses
   `task.delay` polling (never `*Async` inside a synchronous render callback).
+  Cache status reads `GET /api/session` and `GET /api/session/<id>`, unwrapping
+  V2 `{ data: [...] }` / `{ data: {...} }` envelopes (bare arrays/objects are
+  still accepted).
 - `gui/app.ts` calls `defineApp(setup(ctx: AppContext))` once per process.
 - The Board panel shows Columns / Pipeline / Done views, status-coloured task
   cards and a detail popup with related messages and an open-session action.
@@ -34,8 +38,9 @@ is no dual-host mode.
   plus up to 12 exact constraints) when an expanded goal is attached, or the
   exact `[board] GOAL SUGGESTED: no expanded goal attached. Call board_goal_set with source_prompt and expanded=true before deployable work.` advisory;
   active tasks stamped under an older goal version get a `stale` badge and popup
-  `goal` row. The cache-status slot polls main and child sessions for token,
-  cost and hit-rate summary with a click popup.
+  `goal` row. The cache-status slot polls the session list and main/child
+  session details every 15s for a token, cost and hit-rate summary with a click
+  popup.
 - Nothing is written back: no task-state or goal mutations, no `board_*` tool
   calls, no resume, cancel or verdict controls (a separate standalone browser
   page is described under [Web viewer](#web-viewer)).
