@@ -30,6 +30,18 @@
           "effect": "allow"
         }
       ]
+    },
+    "board-dispatcher": {
+      "mode": "subagent",
+      "hidden": true,
+      "description": "Internal board dispatch executor",
+      "permissions": [
+        {
+          "action": "subagent",
+          "resource": "*",
+          "effect": "allow"
+        }
+      ]
     }
   },
   "permissions": [
@@ -42,6 +54,21 @@
       "action": "websearch",
       "resource": "*",
       "effect": "allow"
+    },
+    {
+      "action": "opencode_session_create",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "subagent",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "opencode_session_prompt",
+      "resource": "*",
+      "effect": "deny"
     }
   ],
   "compaction": {

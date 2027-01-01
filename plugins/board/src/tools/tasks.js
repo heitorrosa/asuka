@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseHeader } from "../ids.js";
+import { toolName } from "../roles.js";
 import { goalStale, worktreeIdOf } from "../tasks/rules.js";
 import { attachReviewerSession, canonicalBasis, autoAttachSession } from "../host/binding.js";
 import {
@@ -20,6 +21,9 @@ export { taskPayload } from "./render.js";
 
 export const HOOKS_STALE_WARNING =
   "board hooks.js changed after this module loaded; restart OpenCode before dispatching, or the task will not attach";
+
+// Internal permission identity for board_task_dispatch; keeps the caller's subagent permission denied.
+const DISPATCH_PERMISSION_AGENT = "board-dispatcher";
 
 // True when hooks.js on disk is newer than the module instance that loaded it.
 export function hooksStale(mtimeMs, loaded) {
@@ -103,7 +107,7 @@ export function taskCreateTool(deps, config) {
     name: "board_task_create",
     description:
       "Create a board task and return its stable header. The worktree id is derived, not created." +
-      " Use as: create task, then subagent(agent=worker, prompt='[task;wt-task]\\n...')." +
+      " Use as: create task, then board_task_dispatch(task_id, prompt) (or subagent(agent=worker, prompt='[task;wt-task]\\n...')." +
       " brief_text is persisted by the board; a brief path alone writes nothing.",
     input: {
       type: "object",
@@ -315,6 +319,198 @@ export function taskAttachTool(deps) {
           brief,
           status: result.task ? result.task.status : "running",
           protocol: "ACK is posted by the board; do not duplicate it. STATUS every 8 counted calls (gate blocks mutating tools at 16 calls). ASK on the first blocker. RESULT to ALL.",
+        }),
+      };
+    },
+  };
+}
+
+// Built-in subagent tool from the host's live tool registry, by last name segment.
+async function findSubagentTool(deps) {
+  const api = deps && deps.ctx && deps.ctx.tool;
+  if (!api || typeof api.list !== "function") return null;
+  let list;
+  try {
+    list = await api.list();
+  } catch {
+    return null;
+  }
+  if (list && !Array.isArray(list) && Array.isArray(list.data)) list = list.data;
+  if (!Array.isArray(list)) return null;
+  return list.find((t) => t && toolName(t.name || t.id) === "subagent") || null;
+}
+
+async function releaseTask(deps, root, id) {
+  if (deps && deps.tasks && typeof deps.tasks.release === "function") {
+    try {
+      await deps.tasks.release(root, id);
+    } catch {
+      /* the reservation will stall; nothing better to do from here */
+    }
+  }
+}
+
+export function taskDispatchTool(deps, config = {}) {
+  return {
+    name: "board_task_dispatch",
+    description:
+      "Deterministically dispatch a ready board task: validate it, create the child session, attach it" +
+      " to the task worktree before any prompt, then start the built-in subagent tool on that existing" +
+      " session. Use this instead of calling subagent directly for a board task; return its JSON result.",
+    input: {
+      type: "object",
+      properties: {
+        task_id: { type: "string", description: "Ready task id from board_task_create" },
+        prompt: { type: "string", description: "Prompt for the child session (first line is the task header)" },
+        agent: { type: "string", description: "Override task.agent / config.worker_agent" },
+        model: {
+          anyOf: [
+            {
+              type: "object",
+              properties: {
+                providerID: { type: "string" },
+                id: { type: "string" },
+              },
+              required: ["providerID", "id"],
+            },
+            { type: "string" },
+          ],
+          description: "Optional model, passed through to session.create",
+        },
+        description: { type: "string", description: "Subagent job description (defaults to task.title)" },
+      },
+      required: ["task_id", "prompt"],
+      additionalProperties: false,
+    },
+    async execute(args, context) {
+      const input = args && typeof args === "object" ? args : {};
+      const id = String(input.task_id || "").trim();
+      const prompt = String(input.prompt || "");
+      if (!id) return { content: errJson("`task_id` is required.") };
+      if (!prompt.trim()) return { content: errJson("`prompt` is required.") };
+      const sessionID = (context && context.sessionID) || "";
+      if (!sessionID) return { content: errJson("board_task_dispatch needs a calling session id.") };
+      const { root } = await ctxBoard(deps, context);
+      const task = deps.tasks.get(root, id);
+      if (!task) return { content: errJson("Unknown task '" + id + "'.") };
+      if (String(task.status) !== "ready")
+        return { content: errJson(`Dispatch refused for task '${id}': task not ready (${task.status})`) };
+      if (task.session_id != null && task.session_id !== "")
+        return {
+          content: errJson(
+            `Task '${id}' is already bound to session ${task.session_id}; reuse that session instead of dispatching again.`,
+          ),
+        };
+
+      const subagent = await findSubagentTool(deps);
+      if (!subagent) return { content: errJson("Built-in `subagent` tool is unavailable; cannot dispatch.") };
+
+      const header = task.header || headerFor(task.id, worktreeIdOf(task));
+      const admitted = await deps.tasks.admit(root, header, sessionID);
+      if (!admitted || !admitted.ok)
+        return { content: errJson("Dispatch refused for task '" + id + "': " + ((admitted && admitted.reason) || "not admitted")) };
+      const reserved = admitted.task || task;
+      const agent = String(input.agent || reserved.agent || config.worker_agent || "worker");
+      const description = String(input.description || reserved.title || id);
+      const model =
+        input.model && typeof input.model === "object" ? input.model : input.model ? String(input.model) : null;
+
+      const sessionApi = deps.ctx && deps.ctx.session;
+      let childID;
+      try {
+        if (!sessionApi || typeof sessionApi.create !== "function")
+          throw new Error("session.create is unavailable in this host.");
+        const created = await sessionApi.create({
+          parentID: sessionID,
+          agent,
+          title: description,
+          ...(model ? { model } : {}),
+        });
+        childID = created && (created.id || (created.data && created.data.id));
+        if (!childID) throw new Error("session.create returned no session id.");
+      } catch (e) {
+        await releaseTask(deps, root, id);
+        return {
+          content: errJson("Could not create child session for task '" + id + "': " + String((e && e.message) || e)),
+        };
+      }
+      childID = String(childID);
+
+      let attached;
+      try {
+        attached = await autoAttachSession(deps, { root, taskId: id, sessionID: childID, postAck: true });
+      } catch (e) {
+        attached = { ok: false, error: String((e && e.message) || e) };
+      }
+      if (!attached || !attached.ok) {
+        await releaseTask(deps, root, id);
+        return {
+          content: JSON.stringify(
+            {
+              error: "Conflict",
+              message: `Attach failed for task '${id}': ${(attached && attached.error) || "unknown error"}`,
+              task_id: id,
+              sessionID: childID,
+            },
+            null,
+            2,
+          ),
+          isError: true,
+        };
+      }
+      const attachedTask = attached.task || deps.tasks.get(root, id) || reserved;
+      const wtId = worktreeIdOf(attachedTask, id);
+      const progress = async (event) => {
+        try {
+          if (deps.liveness && typeof deps.liveness.note === "function") deps.liveness.note(childID, event);
+          else if (deps.liveness && typeof deps.liveness.ingest === "function" && event) {
+            deps.liveness.ingest({
+              ...(event && typeof event === "object" ? event : { data: event }),
+              sessionID: childID,
+              type: (event && typeof event === "object" && (event.type || event.event)) || "subagent.progress",
+            });
+          }
+        } catch {
+          /* progress bookkeeping is best-effort */
+        }
+      };
+
+      let result;
+      try {
+        result = await subagent.execute(
+          { agent, description, prompt, sessionID: childID },
+          { ...(context || {}), sessionID, agent: DISPATCH_PERMISSION_AGENT, progress },
+        );
+      } catch (e) {
+        await releaseTask(deps, root, id);
+        return {
+          content: JSON.stringify(
+            {
+              error: "Conflict",
+              message: `Subagent start failed for task '${id}': ${String((e && e.message) || e)}`,
+              task_id: id,
+              sessionID: childID,
+            },
+            null,
+            2,
+          ),
+          isError: true,
+        };
+      }
+      const status = (result && result.metadata && result.metadata.status) || attachedTask.status || "running";
+      return {
+        content: okJson({
+          ok: true,
+          task_id: id,
+          worktree_id: wtId,
+          header: attachedTask.header || headerFor(id, wtId),
+          worktree: attached.worktree || (attachedTask.worktree && attachedTask.worktree.path) || null,
+          workspace: attachedTask.workspace || "git",
+          brief: absoluteBrief(attachedTask),
+          sessionID: childID,
+          agent,
+          status,
+          ...(model ? { model } : {}),
         }),
       };
     },
