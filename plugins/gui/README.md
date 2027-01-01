@@ -37,7 +37,8 @@ is no dual-host mode.
   `goal` row. The cache-status slot polls main and child sessions for token,
   cost and hit-rate summary with a click popup.
 - Nothing is written back: no task-state or goal mutations, no `board_*` tool
-  calls, no resume, cancel or verdict controls, and no standalone page or route.
+  calls, no resume, cancel or verdict controls (a separate standalone browser
+  page is described under [Web viewer](#web-viewer)).
 
 ## Exports
 
@@ -87,4 +88,32 @@ the GUI plugin.
   `./gui-experimental` (`gui/plugin.toml`) with `server-rpc` against the local
   server. The wasm32 web build ships only the bytecode runtime and precompiled
   `.psbc` built-in bundles; it does not compile TypeScript or load third-party
-  plugin folders, so no panels render in the browser web UI.
+  plugin folders, so no panels render in the browser web UI. For a browser
+  view of the same board, use the standalone [Web viewer](#web-viewer).
+
+## Web viewer
+
+`web/server.mjs` is a dependency-free Node proxy page for the browser, because
+the wasm32 web UI cannot load third-party GUI panels (see **Desktop only**
+above). It is a standalone page, not embedded in the OpenCode web chrome:
+`GET /` serves `web/index.html` (plus `/app.js`, `/style.css`), and it proxies
+`GET /api/sessions`, `GET /api/sessions/<id>` and `POST /api/snapshot` to the
+local opencode server using HTTP basic auth.
+
+Run it from the repo root:
+
+```
+node plugins/gui/web/server.mjs
+```
+
+- `PORT` — listen port, default `4317`, bound to `127.0.0.1`.
+- `OPENCODE_URL` — upstream opencode server, default `http://127.0.0.1:49374`.
+- `OPENCODE_PASSWORD` — basic-auth password; when unset, the `password` field
+  of `~/.config/opencode/service.json` is used.
+
+Open `http://127.0.0.1:4317`. The page is read-only and renders the session
+picker, the kanban / pipeline / done task views, the frozen `## Goal (v<N>)`
+block (with the `GOAL SUGGESTED` advisory when no expanded goal is attached),
+related messages and the task detail popup, plus the cache-status summary with
+its popup. Board data refreshes every 12s; session and cache polls run every
+15s.
