@@ -1,11 +1,11 @@
 # gui (experimental, OpenCode V2)
 
 A read-only V2 GUI plugin that adds a **Board** panel and a cache-status slot to
-the OpenCode Desktop host, plus the cache/board TUI (`./tui`). Status:
+the OpenCode Desktop and web host, plus the cache/board TUI (`./tui`). Status:
 experimental, not published.
 
-The GUI half is a `plugin.toml` manifest loaded by the OpenCode Desktop host; the
-server half registers a board snapshot RPC. The legacy Electron
+The GUI half is a `plugin.toml` manifest loaded by the OpenCode Desktop and web
+host; the server half registers a board snapshot RPC. The legacy Electron
 `@opencode/plugin/gui` bundle format is ignored by V2 with a warning, and there
 is no dual-host mode.
 
@@ -88,19 +88,19 @@ the GUI plugin.
   local machine through the `server-rpc` capability; it does not proxy board
   state from a remote host. Only the five displayable goal fields reach the GUI;
   `source_prompt` and `expansion` stay out of the snapshot.
-- **Desktop only.** The `gui/` script folder is self-contained (all relative
-  imports stay inside `gui/`), so it loads in OpenCode Desktop through
-  `./gui-experimental` (`gui/plugin.toml`) with `server-rpc` against the local
-  server. The wasm32 web build ships only the bytecode runtime and precompiled
-  `.psbc` built-in bundles; it does not compile TypeScript or load third-party
-  plugin folders, so no panels render in the browser web UI. For a browser
-  view of the same board, use the standalone [Web viewer](#web-viewer).
+- **Desktop and web host.** The `gui/` script folder is self-contained (all
+  relative imports stay inside `gui/`), so it loads in the OpenCode Desktop and
+  web host through `./gui-experimental` (`gui/plugin.toml`) with `server-rpc`
+  against the local server. Both hosts render the panel when the server serves
+  the plugin (older wasm32 docs say the browser web build does not load
+  third-party folders). For a standalone browser view of the same board, use
+  the [Web viewer](#web-viewer).
 
 ## Web viewer
 
-`web/server.mjs` is a dependency-free Node proxy page for the browser, because
-the wasm32 web UI cannot load third-party GUI panels (see **Desktop only**
-above). It is a standalone page, not embedded in the OpenCode web chrome:
+`web/server.mjs` is a dependency-free Node proxy page offering an optional
+standalone browser view of the same board. It is a standalone page, not
+embedded in the OpenCode web chrome:
 `GET /` serves `web/index.html` (plus `/app.js`, `/style.css`), and it proxies
 `GET /api/sessions`, `GET /api/sessions/<id>` and `POST /api/snapshot` to the
 local opencode server using HTTP basic auth.
