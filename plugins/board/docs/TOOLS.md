@@ -10,8 +10,10 @@ Common behavior:
 
 - **No rate limit.** `board_post` has no token bucket or cooldown. Direct
   `ASK`/`HOLD`/`VETO` wakes the resolved target once through the serialized
-  per-recipient queue (identical queued bodies coalesce), and the tool returns
-  the truthful wake receipt (`sent`, `wake-failed`, or `unbound`). Recipients
+  per-recipient queue (identical queued bodies coalesce) with `delivery: "steer"`
+  by default, so the wake interrupts a busy worker at the next model call
+  instead of waiting for idle. The tool returns the truthful wake receipt
+  (`sent`, `wake-failed`, or `unbound`). Recipients
   must be `main`, `ALL`, a known task id, a board participant, or a session
   bound to the same root.
 - **Root resolution.** Most tools resolve the caller's root from `bind.json`,

@@ -29,7 +29,7 @@ test("wake: synthetic is preferred and carries resume:true plus board metadata",
     {
       sessionID: "ses_1",
       text: "[board] REVIEW READY t-1",
-      delivery: "queue",
+      delivery: "steer",
       resume: true,
       metadata: { board: true, kind: "review" },
     },
@@ -53,7 +53,7 @@ test("wake: prompt flat then nested is the fallback when synthetic throws", asyn
   assert.deepEqual(api.calls[1][1], {
     sessionID: "ses_2",
     text: "[board] pending",
-    delivery: "queue",
+    delivery: "steer",
   });
 });
 
@@ -67,7 +67,7 @@ test("wake: the nested prompt shape is tried when the flat one throws", async ()
   };
   const ok = await deliverWake(api, { sessionID: "ses_3", text: "go" });
   assert.equal(ok, true);
-  assert.deepEqual(calls[1], { sessionID: "ses_3", prompt: { text: "go" }, delivery: "queue" });
+  assert.deepEqual(calls[1], { sessionID: "ses_3", prompt: { text: "go" }, delivery: "steer" });
 });
 
 test("wake: no delivery surface yields false, not a throw", async () => {

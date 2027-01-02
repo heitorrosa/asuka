@@ -1,7 +1,9 @@
 // Wake delivery for the board plugin, kept host-free so tests can drive it.
-// session.synthetic starts the agent by default (resume defaults true; it does
-// not start a turn only with resume:false or a staged revert), so it is the
-// preferred delivery. The prompt shapes stay as fallback for older hosts.
+// Delivery defaults to "steer" so wakes interrupt a busy worker at the next
+// model call rather than waiting for idle. session.synthetic starts the agent
+// by default (resume defaults true; it does not start a turn only with
+// resume:false or a staged revert), so it is the preferred delivery. The
+// prompt shapes stay as fallback for older hosts.
 
 // Short tag for the wake metadata: review, stall, debt, admission, pending,
 // direct. Derived from the rendered text so callers keep their wake(target,
@@ -33,16 +35,16 @@ export function wakeAttempts(api, opts = {}) {
       api.synthetic({
         sessionID,
         text: body,
-        delivery: "queue",
+        delivery: "steer",
         resume: true,
         metadata,
       }),
     );
   }
   if (api && typeof api.prompt === "function") {
-    attempts.push(() => api.prompt({ sessionID, text: body, delivery: "queue" }));
+    attempts.push(() => api.prompt({ sessionID, text: body, delivery: "steer" }));
     attempts.push(() =>
-      api.prompt({ sessionID, prompt: { text: body }, delivery: "queue" }),
+      api.prompt({ sessionID, prompt: { text: body }, delivery: "steer" }),
     );
   }
   return attempts;
