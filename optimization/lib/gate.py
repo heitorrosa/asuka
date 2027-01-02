@@ -625,7 +625,7 @@ def check_benchmark_hints(checkout):
     for root in roots:
         if root.is_dir():
             files.extend(sorted(root.rglob("*.md")))
-    for extra in ("opencode.json", "acp.jsonc"):
+    for extra in ("opencode.json", "billion-context.json"):
         p = Path(checkout) / extra
         if p.exists():
             files.append(p)

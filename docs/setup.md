@@ -12,13 +12,13 @@ Then restart OpenCode so it picks up the agents, plugins, and skills. Local plug
 
 ## Config files
 
-All three live at the repo root and install to `~/.config/opencode/`:
+All config files live at the repo root and install to `~/.config/opencode/`:
 
 | File | Role |
 | --- | --- |
 | `opencode.json` | Host config: `shell: bash`, `default_agent: asuka`, `experimental.subagent_depth: 2`, built-in `build`/`plan`/`explore` disabled, global `webfetch`/`websearch` allow, `compaction.auto: false`, registry plugins and three remote MCP servers (`context7`, `grep_app`, `composio`). |
 | `cli.json` | UI preferences only (animations, sidebar, thinking hidden, verbosity low, devtools off, image preview off); no agent behavior changes. |
-| `acp.jsonc` | Legacy and unused: billion-context never reads this file. Real compression config is `~/.config/billion-context/billion-context.json` (2027-01-01): `compress.maxContextLimit` `"55%"`, `compress.nudgeGrowthTokens` 3000, `compress.minCompressRangeChars` 3000, `compress.preserveRecentMessages` 5, `compress.preserveRecentTokens` 4000. |
+| `billion-context.json` | Compression config, stored at the repo root and symlinked at `~/.config/billion-context/billion-context.json`. `compress` values: `modelContextLimit` 256000, `maxContextLimit` `"27.34%"`, `emergencyThresholdPercent` `"95%"`, `nudgeGrowthTokens` 20000, `minCompressRangeChars` 5000, `preserveRecentMessages` 5, `preserveRecentTokens` 4000. |
 
 Scripts under `scripts/` are Python 3 standard library only: `python3` on POSIX, `python` on Windows.
 

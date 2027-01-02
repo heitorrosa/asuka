@@ -40,7 +40,7 @@ def _make_repo(root: Path) -> Path:
 
     files = {
         "opencode.json": '{"plugin": []}\n',
-        "acp.jsonc": "// comment\n{}\n",
+        "billion-context.json": "// comment\n{}\n",
         "cli.json": "{}\n",
         "README.md": "# readme\n",
         "LICENSE": "MIT\n",
@@ -212,7 +212,7 @@ class SandboxTests(unittest.TestCase):
             # Copied config entries, excluded live/cache files.
             for rel in (
                 "opencode.json",
-                "acp.jsonc",
+                "billion-context.json",
                 "cli.json",
                 "agents/a.md",
                 "plugins/p/index.js",

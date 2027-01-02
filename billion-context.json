@@ -1,0 +1,12 @@
+{
+  "providers": {},
+  "compress": {
+    "modelContextLimit": 256000,
+    "maxContextLimit": "27.34%",
+    "emergencyThresholdPercent": "95%",
+    "nudgeGrowthTokens": 20000,
+    "minCompressRangeChars": 5000,
+    "preserveRecentMessages": 5,
+    "preserveRecentTokens": 4000
+  }
+}

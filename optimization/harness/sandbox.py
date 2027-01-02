@@ -35,7 +35,7 @@ POSIX_BASE = Path("/tmp/opencode/harness-rl")
 
 CONFIG_FILE_ENTRIES = (
     "opencode.json",
-    "acp.jsonc",
+    "billion-context.json",
     "cli.json",
     "README.md",
     "LICENSE",
