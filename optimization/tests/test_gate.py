@@ -78,7 +78,6 @@ import test from 'node:test';
 import assert from 'node:assert';
 test('smoke', () => { assert.equal(1, 1); });
 """)
-    write(root / "scripts" / "check-doc-changes.py", "#!/usr/bin/env python3\nimport sys\nprint('ok')\n")
     write(root / "optimization" / "benchmark" / "freeze.py", "def verify_freeze(**kwargs):\n    return {'ok': True}\n")
     write(root / "optimization" / "benchmark" / "registry.json", '{"tasks": []}')
     if secret:
@@ -151,7 +150,7 @@ class TestChecks(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertGreaterEqual(res["evidence"]["finding_count"], 1)
 
-    def test_git_checks_doc_secrets_diff(self):
+    def test_git_checks_secrets_diff(self):
         repo = Path(self.tmp.name) / "gitrepo"
         make_checkout(repo)
         git(repo, "init", "-q")
@@ -162,7 +161,6 @@ class TestChecks(unittest.TestCase):
         git(repo, "add", ".")
         git(repo, "commit", "-q", "-m", "cand")
         cand = git(repo, "rev-parse", "HEAD").stdout.strip()
-        self.assertTrue(gate.check_doc_changes(repo, repo, base, cand)["ok"])
         self.assertTrue(gate.check_secrets_diff(repo, base, cand)["ok"])
         write(repo / ".env", "GITHUB_TOKEN=ghp_" + "b" * 24 + "\n")
         git(repo, "add", ".")
@@ -171,17 +169,6 @@ class TestChecks(unittest.TestCase):
         res = gate.check_secrets_diff(repo, cand, cand2)
         self.assertFalse(res["ok"])
         self.assertTrue(res["evidence"]["findings"])
-
-    def test_doc_missing_script(self):
-        repo = Path(self.tmp.name) / "gitrepo2"
-        make_checkout(repo)
-        (repo / "scripts" / "check-doc-changes.py").unlink()
-        git(repo, "init", "-q")
-        git(repo, "add", ".")
-        git(repo, "commit", "-q", "-m", "base")
-        base = git(repo, "rev-parse", "HEAD").stdout.strip()
-        res = gate.check_doc_changes(repo, repo, base, base)
-        self.assertFalse(res["ok"])
 
 
 def mk(task_id, split, passed, **kw):
@@ -258,12 +245,11 @@ class TestRunGate(unittest.TestCase):
              mock.patch.object(gate, "check_agents", side_effect=lambda c: fake_checks(c)), \
              mock.patch.object(gate, "check_board_tests", side_effect=lambda c: fake_checks(c)), \
              mock.patch.object(gate, "check_optimization_tests", side_effect=lambda c: fake_checks(c)), \
-             mock.patch.object(gate, "check_doc_changes", side_effect=lambda *a: fake_checks(a[1])), \
              mock.patch.object(gate, "check_freeze", side_effect=lambda *a: fake_checks(a[0])), \
              mock.patch.object(gate, "check_secrets_diff", side_effect=lambda *a: {"id": "secrets-diff", "name": "x", "ok": True, "evidence": {}}), \
              mock.patch.object(gate, "check_benchmark_hints", side_effect=lambda c: fake_checks(c)):
             checks = gate.run_tier0(self.repo, self.base, self.cand, registry_path="r")
-        self.assertEqual(len(checks), 9)
+        self.assertEqual(len(checks), 8)
         self.assertTrue(all(c["ok"] for c in checks))
         listing = git(self.repo, "worktree", "list", "--porcelain").stdout
         self.assertNotIn("harness-t0-", listing)

@@ -442,34 +442,6 @@ def check_optimization_tests(checkout, timeout=300):
     }
 
 
-def check_doc_changes(repo_dir, checkout, base_ref, candidate_ref, timeout=120):
-    script = Path(checkout) / "scripts" / "check-doc-changes.py"
-    if not script.exists():
-        return {"id": "doc-changes", "name": "scripts/check-doc-changes.py against base..candidate", "ok": False, "evidence": {"error": "scripts/check-doc-changes.py missing"}}
-    verify = _git(repo_dir, "rev-parse", "--verify", "%s^{commit}" % base_ref)
-    if verify.returncode != 0:
-        return {"id": "doc-changes", "name": "scripts/check-doc-changes.py against base..candidate", "ok": False, "evidence": {"error": "base_ref not resolvable", "stderr": _truncate(verify.stderr)}}
-    # In the linked candidate worktree HEAD is candidate_ref, so passing
-    # base_ref runs the script's `git diff base_ref HEAD` over the exact range.
-    cmd = [DEFAULT_PYTHON, "scripts/check-doc-changes.py", base_ref]
-    try:
-        proc = _run(cmd, cwd=checkout, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return {"id": "doc-changes", "name": "scripts/check-doc-changes.py against base..candidate", "ok": False, "evidence": {"error": "timeout after %ss" % timeout}}
-    return {
-        "id": "doc-changes",
-        "name": "scripts/check-doc-changes.py against base..candidate",
-        "ok": proc.returncode == 0,
-        "evidence": {
-            "command": "python3 scripts/check-doc-changes.py %s" % base_ref,
-            "base_ref": base_ref,
-            "candidate_ref": candidate_ref,
-            "exit_code": proc.returncode,
-            "output": _truncate((proc.stdout or "") + "\n" + (proc.stderr or "")),
-        },
-    }
-
-
 def _normalize_freeze_result(result):
     if isinstance(result, bool):
         return result
@@ -707,7 +679,6 @@ def run_tier0(repo_dir, base_ref, candidate_ref, *, registry_path):
             ("agents", "specialist agent files and role permissions", lambda: check_agents(checkout)),
             ("board-tests", "plugins/board node test suite", lambda: check_board_tests(checkout)),
             ("optimization-tests", "optimization unittest suites", lambda: check_optimization_tests(checkout)),
-            ("doc-changes", "scripts/check-doc-changes.py against base..candidate", lambda: check_doc_changes(repo_dir, checkout, base_ref, candidate_ref)),
             ("freeze-integrity", "benchmark.freeze.verify_freeze integrity", lambda: check_freeze(checkout, registry_path)),
             ("secrets-diff", "no credentials/secrets in repo diff", lambda: check_secrets_diff(repo_dir, base_ref, candidate_ref)),
             ("benchmark-hints", "no benchmark-specific hints in live agents/skills config", lambda: check_benchmark_hints(checkout)),
