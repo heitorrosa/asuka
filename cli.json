@@ -12,7 +12,9 @@
     "image_preview": true
   },
   "tabs": {
-    "mode": "auto"
+    "mode": "on",
+    "indicators": "status",
+    "layout": "horizontal"
   },
   "terminal": {
     "title": true
