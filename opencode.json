@@ -4,8 +4,7 @@
   "plugins": [
     "superpowers@git+https://github.com/obra/superpowers.git",
     "billion-context",
-    "@dietrichgebert/ponytail",
-    "-opencode-memo"
+    "@dietrichgebert/ponytail"
   ],
   "default_agent": "asuka",
   "experimental": {

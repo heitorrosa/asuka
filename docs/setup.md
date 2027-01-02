@@ -22,10 +22,6 @@ All config files live at the repo root and install to `~/.config/opencode/`:
 
 Scripts under `scripts/` are Python 3 standard library only: `python3` on POSIX, `python` on Windows.
 
-## Memo MCP
-
-Memo is a local plugin MCP served by `plugins/opencode-memo`, not an entry in `opencode.json`'s `mcp.servers`. `MEMO_ENDPOINT` defaults to `http://localhost:8000/mcp` and `MEMO_TOKEN` is sent as `Bearer`. With the local server attached, `execute` → `search({query:"memo"})` exposes the 8 `tools.memo_<tool>` tools; `tools.skill_create({name,description,body})` is registered harness-side by the plugin. When the server is off or the token is rejected, `onSessionStart` warns and returns `{stale:true,warning}` while the frozen orientation block still renders; the session fails open, but persistent reads/writes and `skill_sync` are unavailable until memo starts.
-
 ## Verification
 
 Board plugin suite (Node built-in runner, no dependencies; state isolated in a temporary `OPENCODE_BOARD_DIR`):
