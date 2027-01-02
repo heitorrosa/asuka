@@ -1,6 +1,7 @@
 // Parse and check ```ui outlines against the rune-ui CHAT profile.
 
 import { CHAT, LIMITS, PARTS, SPECS, TONE_WORDS } from "./catalog.js";
+import { GUIDANCE } from "./tokens.js";
 
 function editDistance(a, b) {
   const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -235,7 +236,8 @@ export function uiPreviewTool() {
   return {
     name: "ui_preview",
     description:
-      "Validate a generative-ui outline and return a ```ui fence for native rendering plus a plain-text fallback for TUI.",
+      "Validate a generative-ui outline and return a ```ui fence for native rendering plus a plain-text fallback for TUI.\n\n" +
+      GUIDANCE,
     input: {
       type: "object",
       properties: {
