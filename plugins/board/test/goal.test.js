@@ -305,7 +305,7 @@ test("renderGoalBlock stays verbatim headline + constraints only despite expansi
     expanded: true,
     expansion: { architecture: ["arch"], non_goals: ["no"], open_gaps: ["gap"] },
   });
-  assert.equal(block, "## Goal (v1)\nShip it\n- c1\n- c2\n");
+  assert.equal(block, "## Goal\nShip it\n- c1\n- c2\n");
   assert.ok(!block.includes("secret source prompt"));
   assert.ok(!block.includes("arch"));
 });

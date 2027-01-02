@@ -94,9 +94,9 @@ test("prefix-freeze: footer and notice paths emit byte-identical system across r
   assert.equal(JSON.stringify(render(hookFns)), JSON.stringify(second));
 });
 
-// Append-once footers keep the earlier unread notice visible; a distinct new
-// notice appends once, while repeating an existing notice adds zero bytes.
-test("prefix-freeze: unread notices stay visible and later notices append once", async () => {
+// A fixed-size trailing slot keeps injected bytes constant across unread
+// updates; the latest unread notice replaces the previous one in place.
+test("prefix-freeze: unread notices replace in place with constant byte length", async () => {
   const board = {
     messages: [{ seq: 1, from: "main", to: "ses_1", type: "INFO", body: "hello" }],
   };
@@ -120,8 +120,12 @@ test("prefix-freeze: unread notices stay visible and later notices append once",
   });
   const withNotice = render(hookFns);
   assert.equal(JSON.stringify(withNotice), JSON.stringify(render(hookFns)));
-  assert.ok(Buffer.byteLength(JSON.stringify(withNotice)) > Buffer.byteLength(JSON.stringify(first)));
-  assert.match(withNotice.map((p) => p.text).join("\n"), /1 unread message\(s\)/);
+  assert.equal(
+    Buffer.byteLength(withNotice.map((p) => p.text).join("\n")),
+    Buffer.byteLength(first.map((p) => p.text).join("\n")),
+    "the trailing notice slot keeps total injected bytes constant",
+  );
+  assert.doesNotMatch(withNotice.map((p) => p.text).join("\n"), /1 unread message\(s\)/);
   assert.match(withNotice.map((p) => p.text).join("\n"), /2 unread message\(s\)/);
   assert.match(withNotice.map((p) => p.text).join("\n"), /board activity detected/);
 
