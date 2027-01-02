@@ -126,6 +126,17 @@ export async function autoAttachSession(deps, opts = {}) {
   }
   if (task.session_id === sessionID && task.attached === true)
     return { ok: true, already: true, linked: true, task };
+  const staleIds = Array.isArray(task.session_ids) ? task.session_ids.map(String) : [];
+  if (staleIds.includes(String(sessionID)) && String(task.session_id || "") !== String(sessionID))
+    return {
+      ok: false,
+      error:
+        "refusing to attach stale session '" +
+        sessionID +
+        "' to task '" +
+        taskId +
+        "'; dispatch a new attempt.",
+    };
   if (task.session_id && task.session_id !== sessionID)
     return { ok: false, error: "This task is already bound to another session. Header is the identity; do not re-attach." };
 

@@ -546,6 +546,17 @@ export function taskListTool(deps) {
   };
 }
 
+async function interruptSession(deps, sessionID, reason) {
+  if (!sessionID) return;
+  try {
+    const api = deps.ctx && deps.ctx.session;
+    if (api && typeof api.interrupt === "function")
+      await api.interrupt({ sessionID, resume: false });
+  } catch (e) {
+    log("interrupt on " + reason + " failed", String((e && e.message) || e));
+  }
+}
+
 export function taskResumeTool(deps) {
   return {
     name: "board_task_resume",
@@ -570,6 +581,7 @@ export function taskResumeTool(deps) {
       if (!task) return { content: errJson("Unknown task '" + id + "'.") };
       if (!["stalled", "failed", "waiting", "blocked", "review", "cancelled"].includes(task.status))
         return { content: errJson("Task '" + id + "' is " + task.status + "; resume only applies to stalled/failed/waiting/blocked/review/cancelled.") };
+      await interruptSession(deps, task.session_id, "resume");
       const note = String((args && args.note) || "");
       const patch = { session_id: null, attempts: (task.attempts || 0) + 1, fresh_seq: true };
       if (note) patch.resume_note = note;
@@ -602,15 +614,7 @@ export function taskCancelTool(deps) {
       if (!id || !reason) return { content: errJson("`task_id` and `reason` are required.") };
       const task = deps.tasks.get(root, id);
       if (!task) return { content: errJson("Unknown task '" + id + "'.") };
-      if (task.session_id) {
-        try {
-          const api = deps.ctx && deps.ctx.session;
-          if (api && typeof api.interrupt === "function")
-            await api.interrupt({ sessionID: task.session_id, resume: false });
-        } catch (e) {
-          log("interrupt on cancel failed", String((e && e.message) || e));
-        }
-      }
+      await interruptSession(deps, task.session_id, "cancel");
       const next = await deps.tasks.transition(root, id, "cancelled", {
         cancel_reason: reason,
         ended_at: Date.now(),
@@ -712,6 +716,7 @@ export function taskVerdictTool(deps) {
           /* best effort */
         }
       } else {
+        await interruptSession(deps, task.session_id, "rework");
         next = await deps.tasks.transition(root, id, "ready", {
           evidence,
           last_verdict: "rework",
