@@ -95,7 +95,7 @@ export function renderBoardBlock(snapshot) {
 /**
  * Render the frozen goal headline block from board.goal.
  * Exact headline and up to 12 constraints, never paraphrased or truncated;
- * byte-stable for a given goal.version so the prompt cache survives renders.
+ * no version number, so goal_set/amend bumps never rewrite the cached prefix.
  * Returns "" when there is no headline or constraint to show.
  */
 export function renderGoalBlock(goal) {
@@ -105,9 +105,7 @@ export function renderGoalBlock(goal) {
     ? g.constraints.filter((c) => typeof c === "string" && c.trim()).slice(0, 12)
     : [];
   if (!headline && constraints.length === 0) return "";
-  const version = Number(g.version);
-  const v = Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0;
-  const lines = [`## Goal (v${v})`];
+  const lines = ["## Goal"];
   if (headline) lines.push(headline);
   for (const c of constraints) lines.push(`- ${c}`);
   return lines.join("\n") + "\n";

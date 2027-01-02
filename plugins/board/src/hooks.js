@@ -23,7 +23,7 @@ const NOTICE_TEXT =
 
 const UNREAD_SHOW = 5;
 const UNREAD_CHARS = 200;
-const GOAL_CACHE_MAX = 64;
+const FOOTER_SLOT_BYTES = 2560;
 
 function oneLine(text, max) {
   const s = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
@@ -161,11 +161,25 @@ function bufferFooter(footerLines, sessionID, text) {
   }
 }
 
-function flushFooters(footerLines, sessionID, system) {
+// Fixed-size trailing notice slot: left padding keeps total injected bytes
+// constant and the system prefix byte-identical across turns, so unread updates
+// never re-bill the cache or grow the prompt tail without bound.
+function flushFooters(footerLines, unreadLines, sessionID, system) {
+  if (!Array.isArray(system)) return;
   const sid = String(sessionID || "");
-  const lines = footerLines.get(sid);
-  if (!lines || lines.length === 0 || !Array.isArray(system)) return;
-  system.push({ type: "text", text: lines.join("\n") });
+  const body = [...(footerLines.get(sid) || []), unreadLines.get(sid) || ""]
+    .filter(Boolean)
+    .join("\n");
+  let bytes = Buffer.byteLength(body, "utf8");
+  let clipped = body;
+  if (bytes > FOOTER_SLOT_BYTES) {
+    clipped = Buffer.from(body, "utf8")
+      .subarray(bytes - FOOTER_SLOT_BYTES)
+      .toString("utf8")
+      .replace(/^\uFFFD/, "");
+    bytes = Buffer.byteLength(clipped, "utf8");
+  }
+  system.push({ type: "text", text: " ".repeat(FOOTER_SLOT_BYTES - bytes) + clipped });
 }
 
 export async function registerHooks(ctx, deps) {
@@ -229,9 +243,10 @@ export async function registerHooks(ctx, deps) {
   digestCache.clear();
   knownRoots.clear();
 
-  // Permanent footer lines scoped to this registration so a re-setup never
-  // inherits stale notices from a previous root or fixture.
+  // Footer lines and the latest unread notice, scoped to this registration so
+  // a re-setup never inherits stale notices from a previous root or fixture.
   const footerLines = new Map();
+  const unreadLines = new Map();
 
   // Child sessions bound by admission.afterTool but not attached yet; the
   // next tool call auto-attaches, and a 10-minute prune bounds the map.
@@ -328,9 +343,8 @@ export async function registerHooks(ctx, deps) {
     return root;
   };
 
-  // root -> { version, text }: freeze the rendered goal text per (root,
-  // goal.version) so repeated renders push byte-identical system prefix.
-  const goalBlocks = new Map();
+  // Frozen goal headline: version-free, so goal_set/amend bumps never rewrite
+  // the cached system prefix; only headline/constraint content changes it.
   const frozenGoalText = (root) => {
     let board;
     try {
@@ -340,14 +354,7 @@ export async function registerHooks(ctx, deps) {
     }
     const goal = board && board.goal;
     if (!goal) return "";
-    const version = Number(goal.version);
-    const v = Number.isFinite(version) && version >= 0 ? Math.floor(version) : 0;
-    const cached = goalBlocks.get(root);
-    if (cached && cached.version === v) return cached.text;
-    const text = digest.renderGoalBlock(goal);
-    goalBlocks.set(root, { version: v, text });
-    if (goalBlocks.size > GOAL_CACHE_MAX) goalBlocks.delete(goalBlocks.keys().next().value);
-    return text;
+    return digest.renderGoalBlock(goal);
   };
 
   // A nested child has no bind of its own, so a dispatch from it would otherwise
@@ -784,9 +791,10 @@ export async function registerHooks(ctx, deps) {
       log("pending footer failed", String((e && e.message) || e));
     }
     try {
-      // Unread footer: a post returns the count and up-to-5 preview of messages
-      // addressed to this session (or its task) past its read cursor. Buffered
-      // for the context hook; the cursor never moves here, only board_read does.
+      // Unread reminder: the count and up-to-5 preview of messages addressed
+      // to this session (or its task) past its read cursor. Replaces the prior
+      // unread notice in the fixed-size trailing slot; the cursor never moves
+      // here, only board_read does.
       if (
         event &&
         event.tool === "board_post" &&
@@ -809,8 +817,7 @@ export async function registerHooks(ctx, deps) {
               (m) => m.seq + " | " + m.from + " | " + m.type + " | " + oneLine(m.body, UNREAD_CHARS),
             );
             const more = unread.length > UNREAD_SHOW ? "\n…" + (unread.length - UNREAD_SHOW) + " more" : "";
-            bufferFooter(
-              footerLines,
+            unreadLines.set(
               sessionID,
               "[board] " +
                 unread.length +
@@ -894,12 +901,12 @@ export async function registerHooks(ctx, deps) {
       const text = snapshot ? digest.renderBoardBlock(snapshot) : "";
       if (text && event && Array.isArray(event.system))
         event.system.push({ type: "text", text });
-      // Separate frozen goal headline, byte-stable per (root, goal.version).
+      // Version-free frozen goal headline, byte-stable across version bumps.
       const goalText = frozenGoalText(root);
       if (goalText && event && Array.isArray(event.system))
         event.system.push({ type: "text", text: goalText });
-      // Permanent footer lines ride the same channel, after the board block.
-      flushFooters(footerLines, sessionID, event && event.system);
+      // Fixed-size trailing slot carries append-once footers and unread notices.
+      flushFooters(footerLines, unreadLines, sessionID, event && event.system);
     } catch {
       /* fail-open: board errors never break model calls */
     }

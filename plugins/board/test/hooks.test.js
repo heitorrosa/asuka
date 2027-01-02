@@ -974,3 +974,51 @@ test("hooks: a RESULT no longer auto-creates a reviewer task", async () => {
   assert.doesNotMatch(blocked.content, /is ready to dispatch/);
 });
 
+test("hooks: system prefix is byte-identical across unread churn and goal.version bumps", async () => {
+  const board = {
+    goal: { headline: "Ship the board", constraints: ["Keep prefix stable"], version: 1, expanded: true },
+    messages: [{ seq: 1, from: "main", to: "ses_1", type: "INFO", body: "first unread" }],
+  };
+  const { ctx, deps, hookFns } = harness();
+  deps.store = { readBoard: () => board };
+  deps.liveness.snapshot = () => ({ taskId: "t1", worktreeId: "wt1", root: "root1" });
+  await registerHooks(ctx, deps);
+
+  const render = async () => {
+    const event = { sessionID: "ses_1", system: [] };
+    await hookFns["context"](event);
+    return event.system.map((p) => p.text);
+  };
+  const post = () =>
+    hookFns["execute.after"]({
+      tool: "board_post",
+      sessionID: "ses_1",
+      status: "completed",
+      result: { content: "{}" },
+    });
+
+  await post();
+  const first = await render();
+
+  board.goal.version = 7;
+  board.messages.push({ seq: 2, from: "main", to: "ses_1", type: "ASK", body: "second unread" });
+  await post();
+  const second = await render();
+
+  // Everything before the trailing notice slot is byte-identical.
+  assert.equal(JSON.stringify(first.slice(0, -1)), JSON.stringify(second.slice(0, -1)));
+  assert.equal(
+    Buffer.byteLength(first.at(-1)),
+    Buffer.byteLength(second.at(-1)),
+    "the trailing notice slot stays fixed-size",
+  );
+  assert.equal(Buffer.byteLength(first.join("\n")), Buffer.byteLength(second.join("\n")));
+
+  const text = second.join("\n");
+  assert.doesNotMatch(text, /goal\.version|## Goal \(v\d+\)|\bv7\b/);
+  assert.match(text, /## Goal\nShip the board\n- Keep prefix stable/);
+  assert.match(text, /2 unread message\(s\) addressed to you since seq 0/);
+  assert.equal(text.split("unread message(s)").length - 1, 1, "stale unread notices are replaced, not appended");
+  assert.match(text, /second unread/);
+});
+
