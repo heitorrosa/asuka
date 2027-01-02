@@ -27,7 +27,7 @@ import { createLiveness } from "../src/liveness/index.js";
 }
 
 // A worker whose host-reported session ended without a RESULT settles as
-// stalled/no_result after stall_idle_ms, not as review on the ended event.
+// stalled/no_result on the next tick, not as review on the ended event.
 {
   let clock = 1000;
   const transitions = [];
@@ -41,14 +41,13 @@ import { createLiveness } from "../src/liveness/index.js";
         Object.assign(task, { status, ...patch });
       },
     },
-    config: { root: "root1", stall_idle_ms: 1000, no_message_quiet_ms: 0 },
+    config: { root: "root1" },
     now: () => clock,
   });
   liveness.seed("ses_end", { taskId: "t_end", root: "root1", attached: true, status: "running" });
   liveness.ingest({ type: "session.execution.succeeded", properties: { sessionID: "ses_end" } });
   await liveness.onSessionIdle("ses_end");
   assert.equal(task.status, "running", "an ended worker without RESULT must not jump to review");
-  clock = 3000;
   await liveness.tick();
   assert.equal(task.status, "stalled");
   assert.equal(task.stall_kind, "no_result");
@@ -106,24 +105,20 @@ import { createLiveness } from "../src/liveness/index.js";
   assert.equal(task.status, "running");
 }
 
-// A plain idle event (no ended lifecycle event) still stalls as before once the
-// lane has been idle past stall_idle_ms.
+// A plain idle task is not stalled by age: time no longer changes state.
 {
-  let clock = 1000;
   const task = { id: "t_idle", status: "idle" };
   const liveness = createLiveness({
     tasks: {
       get: async () => task,
       transition: async (_root, _id, status, patch = {}) => Object.assign(task, { status, ...patch }),
     },
-    config: { root: "root1", stall_idle_ms: 500 },
-    now: () => clock,
+    config: { root: "root1" },
+    now: () => 999999,
   });
   liveness.seed("ses_idle", { taskId: "t_idle", root: "root1", status: "idle" });
-  clock = 2000;
   await liveness.tick();
-  assert.equal(task.status, "stalled");
-  assert.equal(task.stall_kind, "crashed");
+  assert.equal(task.status, "idle");
 }
 
 // index.js: the terminal events must reach onSessionIdle

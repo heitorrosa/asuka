@@ -184,6 +184,7 @@ export async function registerHooks(ctx, deps) {
     resolveRootSync,
   } = deps;
   const log = typeof deps.log === "function" ? deps.log : () => {};
+  const tick = typeof deps.tick === "function" ? deps.tick : null;
   const ToolError = deps.toolError || class HookRefusal extends Error {};
   // Host ToolError takes { message }; the test fakes are plain Error subclasses
   // that would stringify an object, so normalize the message either way.
@@ -766,15 +767,14 @@ export async function registerHooks(ctx, deps) {
     }
     try {
       // Pending reminders are buffered for the context hook, so they never
-      // appear as a chat message. Rate is the pending_nudge_ms age threshold.
+      // appear as a chat message.
       if (
         !reviewFooterAdded &&
         event &&
         typeof event.tool === "string" &&
         event.tool.startsWith("board_") &&
         event.status === "completed" &&
-        event.result &&
-        Number(config.pending_nudge_ms) > 0
+        event.result
       ) {
         const root = rootFor(event.sessionID);
         const pending = await pendingSummary({ tasks, config, root });
@@ -854,6 +854,12 @@ export async function registerHooks(ctx, deps) {
     } catch (e) {
       log("goal nudge failed", String((e && e.message) || e));
     }
+    // Turn-driven liveness: settle/flag this turn's task state now, no timer.
+    try {
+      if (tick) await tick();
+    } catch (e) {
+      log("liveness tick failed", String((e && e.message) || e));
+    }
   });
 
   // ── context hook: synchronous digest push (no awaits before push) ───────
@@ -930,6 +936,11 @@ export async function registerHooks(ctx, deps) {
             await liveness.onSessionIdle(sessionID);
           }
           if (root) knownRoots.add(root);
+          try {
+            if (tick) await tick();
+          } catch (e) {
+            log("liveness tick failed", String((e && e.message) || e));
+          }
         } catch (e) {
           log("liveness.ingest failed", String((e && e.message) || e));
         }

@@ -118,15 +118,15 @@ export default Plugin.define({
     const worktrees = createWorktrees(ctx, config);
     const tasks = new TaskService({ store, config, worktrees });
 
-    // ── wake: fire-and-forget synthetic line, rate-limited per session ─────
-    const lastWake = new Map();
+    // ── wake: serialized per-recipient delivery with coalescing receipts ────
     const gate = createReviewGate({ log });
     const statusGate = createStatusGate({ config, log });
+    const wakeQueues = new Map();
 
-    const resolveTarget = (target) => {
+    const resolveTarget = (target, meta = {}) => {
       if (!target) return null;
       const t = String(target);
-      if (t === "ALL" || t === "main") return null;
+      if (t === "ALL") return null;
       if (t.startsWith("ses")) return t;
       let bind = {};
       try {
@@ -139,28 +139,57 @@ export default Plugin.define({
         knownRoots.add(root);
         roots.add(root);
       }
-      return resolveWakeTarget(t, {
+      const lookup = t === "main" ? meta.root || config.root : t;
+      if (!lookup) return null;
+      return resolveWakeTarget(lookup, {
         bind,
         roots: [...roots],
         getTask: (root, id) => tasks.get(root, id),
       });
     };
 
-    const wake = async (target, text) => {
+    const wake = (target, text, meta = {}) => {
       try {
-        const sid = resolveTarget(target);
-        if (!sid) return;
-        const now = Date.now();
-        if (now - (lastWake.get(sid) || 0) < 60_000) return;
-        lastWake.set(sid, now);
         const body = String(text || "[board] You have a pending board item. Read the board.");
+        const sid = resolveTarget(target, meta);
+        if (!sid) return Promise.resolve({ ok: false, reason: "unbound" });
         const api = ctx.session;
-        if (!api) return;
-        // synthetic first: it starts the agent (resume defaults true), tagged
-        // with board metadata. The flat then nested prompt shapes are fallback.
-        await deliverWake(api, { sessionID: sid, text: body }, log);
+        if (!api) return Promise.resolve({ ok: false, reason: "wake-failed" });
+        let queue = wakeQueues.get(sid);
+        if (!queue) {
+          queue = { tail: Promise.resolve(), pending: new Map() };
+          wakeQueues.set(sid, queue);
+        }
+        // Identical bodies already queued for this session share one delivery.
+        if (queue.pending.has(body)) return queue.pending.get(body);
+        const delivery = queue.tail.then(async () => {
+          try {
+            if (!api) return { ok: false, reason: "wake-failed" };
+            // synthetic first: it starts the agent (resume defaults true),
+            // tagged with board metadata. Flat then nested prompt fallback.
+            const ok = await deliverWake(
+              api,
+              { sessionID: sid, text: body, kind: meta.kind, meta },
+              log,
+            );
+            return ok ? { ok: true, reason: "sent" } : { ok: false, reason: "wake-failed" };
+          } catch (e) {
+            log("wake failed", String((e && e.message) || e));
+            return { ok: false, reason: "wake-failed" };
+          }
+        });
+        queue.pending.set(body, delivery);
+        queue.tail = delivery.then(
+          () => {},
+          () => {},
+        );
+        delivery.finally(() => {
+          if (queue.pending.get(body) === delivery) queue.pending.delete(body);
+        });
+        return delivery;
       } catch (e) {
         log("wake failed", String((e && e.message) || e));
+        return Promise.resolve({ ok: false, reason: "wake-failed" });
       }
     };
 
@@ -181,7 +210,6 @@ export default Plugin.define({
       store,
       wake,
     });
-    scheduler.start();
 
     // ── tools ───────────────────────────────────────────────────────────────
     await ctx.tool.transform((editor) => {
@@ -213,11 +241,12 @@ export default Plugin.define({
       rootsFromStore: () => rootsFromStore(store, config.board_dir),
       resolveRootSync,
       toolError: ToolError,
+      tick: () => scheduler.tick(),
     });
     markLoaded();
 
-    // ── scheduler tick -> promoteReady per root + liveness.tick ────────────
-    // (started above, right after liveness)
+    // ── scheduler pump -> promoteReady per root + liveness.tick ────────────
+    // One-shot ticks run from hooks.js at tool and event boundaries; no timer.
 
     // Hook pipeline lives in src/hooks.js. These anchors are kept so the
     // structural tests that read this file keep passing:
@@ -233,11 +262,6 @@ export default Plugin.define({
       if (disposed) return;
       disposed = true;
       if (disposers.get(disposerKey) === disposer) disposers.delete(disposerKey);
-      try {
-        scheduler.stop();
-      } catch {
-        /* fail-open */
-      }
       try {
         hooks.abort();
       } catch {

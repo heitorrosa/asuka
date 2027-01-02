@@ -57,11 +57,12 @@ take one test file without the rest.
 | `test/review-gate.test.js` | Review debt arm/allowlist/clear. |
 | `test/review-policy.test.js` | `normalizeReview`, `reviewWakeText`. |
 | `test/review-wake.test.js` | Wake text → gate note. |
-| `test/scheduler.test.js` | Promotion, pending nudge, escalation. |
+| `test/scheduler.test.js` | One-shot tick, promotion, pending summary, state-driven escalation. |
+| `test/wake-routing.test.js` | Direct wake routing, receipts, recipient validation, no scheduling timers. |
 | `test/session-history.test.js` | Board block identity stability. |
 | `test/status-gate.test.js` | Cadence counters, block, reset, isolation. |
 | `test/system-block.test.js` | Stable board block rendering. |
-| `test/tools.test.js` | Permissions, brief persistence, rate limit, attach/ACK, wake. |
+| `test/tools.test.js` | Permissions, brief persistence, post without rate limit, attach/ACK, wake. |
 
 ## Isolation rules
 
@@ -71,8 +72,9 @@ take one test file without the rest.
   `C:\Users\Administrator\.local\share\opencode\board`.
 - **No plugin import.** Tests import `src/<module>.js`, not `src/index.js`.
   Hook wiring is exercised by calling the gate/service methods directly.
-- **Injected clock.** Services take a `now` function, so time-based tests do not
-  sleep; the "nudge fires on the time threshold" tests advance the fake clock.
+- **Injected clock.** Services take a `now` function, but liveness is
+  state-driven: tests assert flags and transitions from counters, idle, and
+  execution-end events, not elapsed time.
 - **Injected IO.** `worktrees` and `ctx.session` are faked; no real git
   operations run in unit tests. Shadow branches are covered by their own
   deterministic path checks.
@@ -96,7 +98,7 @@ take one test file without the rest.
 
 1. Put it in `test/<area>.test.js`, importing one module.
 2. Set a temp `OPENCODE_BOARD_DIR` in `before`/`after` if it touches disk.
-3. Pass a controllable `now` for anything time-based.
+3. Pass a controllable `now` when asserting timestamps, not time thresholds.
 4. Keep it under the same `node --test` invocation; no package installs.
 5. Re-run the full command and update the baseline count in this file if it
    changes.

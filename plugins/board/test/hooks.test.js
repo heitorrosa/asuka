@@ -756,9 +756,9 @@ test("hooks: a dispatch with no resolvable root after the walk is refused loudly
   assert.equal(admitted, 0, "admission must never run without a root");
 });
 
-function pendingHarness({ list, pending_nudge_ms = 60000 } = {}) {
+function pendingHarness({ list } = {}) {
   const h = harness();
-  h.deps.config = { root: "root1", pending_nudge_ms };
+  h.deps.config = { root: "root1" };
   h.deps.tasks = { list: () => list, get: () => null };
   return h;
 }
@@ -857,20 +857,7 @@ test("hooks: no footer when the count is zero or the nudge is off", async () => 
   });
   assert.doesNotMatch(result.content, /pending task\(s\)/);
 
-  const off = pendingHarness({
-    list: [{ id: "t1", status: "ready", updated_at: 1 }],
-    pending_nudge_ms: 0,
-  });
-  delete globalThis.__BOARD_HOOKS_LIVE__;
-  await registerHooks(off.ctx, off.deps);
-  const offResult = { content: "task list" };
-  await off.hookFns["execute.after"]({
-    tool: "board_task_list",
-    sessionID: "ses_1",
-    status: "completed",
-    result: offResult,
-  });
-  assert.doesNotMatch(offResult.content, /pending task\(s\)/);
+  assert.doesNotMatch(result.content, /pending task\(s\)/);
 });
 
 test("hooks: an admission block sets event.blocked and throws", async () => {

@@ -126,28 +126,20 @@ function postTools(store, config, wake) {
   return tools;
 }
 
-test("board_post rate-limits a sender and returns normal error JSON", async () => {
+test("board_post has no token-bucket rate limit", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-rate-"));
   const board = { messages: [], next_seq: 1, participants: [], dedupe: {} };
-  const tools = postTools(fakePostStore(dir, board), { rate_limit_per_min: 6, rate_limit_burst: 3 });
+  const tools = postTools(fakePostStore(dir, board), {});
   const post = tools.get("board_post");
 
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 12; i += 1) {
     const res = await post.execute(
       { to: "ALL", type: "INFO", body: `note ${i}` },
       { sessionID: "rate-session", messageID: `m${i}` },
     );
     assert.equal(JSON.parse(res.content).error, undefined, `post ${i} should succeed`);
   }
-
-  const limited = await post.execute(
-    { to: "ALL", type: "INFO", body: "note 3" },
-    { sessionID: "rate-session", messageID: "m3" },
-  );
-  const parsed = JSON.parse(limited.content);
-  assert.equal(parsed.error, "Conflict");
-  assert.match(parsed.message, /Rate limit exceeded/);
-  assert.equal(board.messages.length, 3);
+  assert.equal(board.messages.length, 12);
 });
 
 function fakeAttachDeps(dir, { task, board }) {
@@ -345,8 +337,8 @@ test("board_post wakes a direct ASK target but not ALL", async () => {
       ctx: { session: { get: async () => ({}) } },
       store: fakePostStore(dir, board),
       tasks,
-      config: { rate_limit_per_min: 0 },
-      wake: async (to, text) => woken.push([to, text]),
+      config: { },
+      wake: async (to, text, meta) => woken.push([to, text, meta]),
     },
   );
   const post = tools.get("board_post");
@@ -358,7 +350,13 @@ test("board_post wakes a direct ASK target but not ALL", async () => {
     { to: "ses_target", type: "ASK", body: "you?" },
     { sessionID: "s1", messageID: "a2" },
   );
-  assert.deepEqual(woken, [["ses_target", "[board] direct ASK for your task"]]);
+  assert.equal(woken.length, 1);
+  assert.equal(woken[0][0], "ses_target");
+  assert.match(
+    woken[0][1],
+    /^\[board\] direct ASK from main \(seq 2, id msg-2-.*, root=s1, task=none\): you\?\. Reply with board_post reply_to=msg-2-/,
+  );
+  assert.equal(woken[0][2] && woken[0][2].kind, "direct");
 });
 
 test("real board_post to ALL with no task_id resets the status gate", async () => {
@@ -394,7 +392,7 @@ test("real board_post to ALL with no task_id resets the status gate", async () =
       ctx: { session: { get: async () => ({}) } },
       store: fakePostStore(dir, board),
       tasks,
-      config: { rate_limit_per_min: 0 },
+      config: { },
     },
   );
   const post = tools.get("board_post");
@@ -490,7 +488,7 @@ test("board_post bookkeeping runs outside the store lock (no nested-lock swallow
   const tools = new Map();
   registerTools(
     { add: (def) => tools.set(def.name, def) },
-    { ctx: { session: { get: async () => ({}) } }, store, tasks, config: { rate_limit_per_min: 0 } },
+    { ctx: { session: { get: async () => ({}) } }, store, tasks, config: { } },
   );
   const post = tools.get("board_post");
 
@@ -506,7 +504,7 @@ test("board_post bookkeeping runs outside the store lock (no nested-lock swallow
 test("board_post accepts a 20k-character body and board_read returns it whole", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-bigbody-"));
   const board = { messages: [], next_seq: 1, participants: [], dedupe: {} };
-  const tools = postTools(fakePostStore(dir, board), { rate_limit_per_min: 0 });
+  const tools = postTools(fakePostStore(dir, board), { });
   const post = tools.get("board_post");
   const read = tools.get("board_read");
 
@@ -530,7 +528,7 @@ function wakePostDeps(dir, board, task, wake) {
       store: fakePostStore(dir, board),
       // list() drives caller-task lookup; get() drives target-task resolution.
       tasks: { list: () => (task ? [task] : []), get: () => task, addPost: async () => {} },
-      config: { rate_limit_per_min: 0 },
+      config: { },
       wake,
     },
   );
@@ -605,7 +603,7 @@ test("board_post runs the wake after the store lock is released", async () => {
       ctx: { session: { get: async () => ({}) } },
       store,
       tasks: { list: () => [task], get: () => task, addPost: async () => {} },
-      config: { rate_limit_per_min: 0 },
+      config: { },
       wake: async () => wakeDepths.push(depth),
     },
   );
@@ -667,7 +665,7 @@ function reviewAttachDeps(dir, task) {
     ctx,
     store,
     tasks,
-    config: { canonical_dir: dir, review_timeout_ms: 5000 },
+    config: { canonical_dir: dir },
     liveness: { seed() {} },
   });
   return { tools, state };

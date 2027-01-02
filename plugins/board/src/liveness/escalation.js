@@ -93,20 +93,11 @@ export async function escalate(ctx, record, kind) {
 export async function maybeNudge(ctx, record, kind) {
   const { cfg, wake, now } = ctx;
   const timestamp = now();
-  // nudge_after_ms gates the first nudge for a lane; later nudges use the
-  // per-lane interval below.
-  if (
-    record.nudges === 0 &&
-    timestamp - (record.started_at || record.last_event_at || timestamp) < cfg.nudge_after_ms
-  ) {
-    return null;
-  }
+  // Count-based only: one nudge per flagged event epoch (tick), then escalate
+  // after max_nudges with no progress.
   if (record.nudges >= cfg.max_nudges) {
     await escalate(ctx, record, kind);
     return null;
-  }
-  if (record.last_nudge_at && timestamp - record.last_nudge_at < cfg.nudge_interval_ms) {
-    return null; // one nudge per lane per 60s
   }
   record.nudges += 1;
   record.last_nudge_at = timestamp;
@@ -133,7 +124,11 @@ export async function maybeNudge(ctx, record, kind) {
       // id; the host resolves it to the lane's current session.
       const target =
         kind === "AWAIT_VERDICT" ? ctx.rootOf(record) || record.sessionID : record.taskId || record.sessionID;
-      await wake(target, payload.text);
+      await wake(target, payload.text, {
+        kind: "stall",
+        root: ctx.rootOf(record) || undefined,
+        taskId: record.taskId || undefined,
+      });
     } catch {
       /* a failed wake must not break the tick */
     }
@@ -187,10 +182,11 @@ function reviewDebtText(ctx, root) {
   return `[board] REVIEW DEBT: ${debt.length} task(s) awaiting verdict or reviewer, oldest ${oldest.id} (${age} min). Post board_verdict or dispatch the reviewer.`;
 }
 
-// Wake the router once a successful transition leaves a task in review. The
-// injected wake keeps its own 60s per-session rate limit; no second path.
-// When the task's session is a finished child, also wake the root session so
-// the dispatcher sees the debt instead of a lane that will never act.
+// Wake the router once a successful transition leaves a task in review.
+// In-memory dedupe is per task+round+state so repeated boundary ticks do not
+// re-wake the same review state. When the task's session is a finished child,
+// also wake the root session so the dispatcher sees the debt instead of a
+// lane that will never act.
 export async function wakeReview(ctx, root, taskId) {
   const { tasks, wake } = ctx;
   // Review wakes are on by default; set review_wake:false to suppress the chat
@@ -201,14 +197,19 @@ export async function wakeReview(ctx, root, taskId) {
   try {
     const task = tasks && typeof tasks.get === "function" ? await tasks.get(root, taskId) : null;
     if (!task) return;
+    const seen = (ctx.wakeSeen ||= new Set());
+    const wakeKey = [root, taskId, task.review_round || 0, task.review_state || ""].join("|");
+    if (seen.has(wakeKey)) return;
+    seen.add(wakeKey);
     const target = task.created_by || task.dispatched_by || root;
-    await wake(target, reviewWakeText(task));
+    const meta = { kind: "review", root, taskId };
+    await wake(target, reviewWakeText(task), meta);
 
     const rootSession = rootSessionOf(ctx.store, root);
     const taskSession = task.session_id != null ? String(task.session_id) : null;
     if (!rootSession || !taskSession || taskSession === rootSession || String(target) === rootSession) return;
     const text = reviewDebtText(ctx, root);
-    if (text) await wake(rootSession, text);
+    if (text) await wake(rootSession, text, meta);
   } catch {
     /* a failed wake must not break the idle handler */
   }

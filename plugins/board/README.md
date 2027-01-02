@@ -6,8 +6,8 @@ isolation, liveness detection, and two guard rails (review + status) that keep
 workers honest without a central coordinator.
 
 Everything is plain JSON on disk and every operation is a normal OpenCode tool
-call. There is no server, no database, and no background daemon beyond a one
-second scheduler tick inside the plugin process.
+call. There is no server, no database, and no background daemon: state changes
+run turn-driven, with one-shot ticks after tool and event boundaries.
 
 - **Board**: append-only messages (`INFO`, `ASK`, `RESULT`, `HOLD`, `VETO`)
   shared by all sessions bound to a root.
@@ -15,8 +15,8 @@ second scheduler tick inside the plugin process.
   its own worktree and header.
 - **Worktrees**: `git`, `shadow` (bare-repo), `read`, or `direct` isolation per
   task.
-- **Liveness**: detects idle, looping, silent, unattached, and stalled sessions
-  and nudges or escalates them.
+- **Liveness**: detects looping, no-progress, unreported, and unattached lanes
+  from state and step counters, and wakes/nudges at turn boundaries.
 - **Gates**: the review gate forces a verdict while a task sits in `review` with
   `review_state` `requested` or `active`; the status gate nudges at 8 counted
   calls and blocks mutating tools at 16 until a post resets the window, with
@@ -190,10 +190,9 @@ So **`config.json` overrides `DEFAULT_CONFIG`**, and host options override both.
 Numeric keys are coerced with `Number`; a missing, non-numeric, or negative
 value falls back to the default. Unknown keys are preserved but ignored.
 
-The shipped `config.json` sets `pending_nudge_ms` to `60000`, overriding the
-`120000` default. After a task sits ready or in review for one minute, the next
-`board_*` tool result carries a one-line pending footer. All other shipped
-values match the defaults.
+The shipped `config.json` matches `DEFAULT_CONFIG`. Whenever ready or review
+work is pending, the next `board_*` tool result carries a one-line pending
+footer; there is no age threshold, cooldown, or time-based gate.
 
 ### Lifecycle
 
@@ -209,11 +208,8 @@ values match the defaults.
 
 ### Limits
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `rate_limit_per_min` | `6` | Per-sender `board_post` token refill rate; only `0` disables the check, absent uses the default (`src/tools/index.js:34-53`). |
-| `rate_limit_burst` | `3` | Per-sender `board_post` token bucket capacity; absent uses the default. |
-| `pending_nudge_max` | `3` | Reserved: legacy escalation threshold (no chat wakes). |
+There is no `board_post` token bucket and no per-minute rate limit. Nudges are
+bounded by `max_nudges` per epoch (default `3`) and fire once per epoch.
 
 ### Logging
 
@@ -231,13 +227,13 @@ fixed.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `nudge_mode` | `"quiet"` | Reserved: nudge delivery style. |
-| `nudge_after_ms` | `3 minutes` | Quiet time before the first liveness nudge. |
-| `stall_idle_ms` | `300000` | Idle age that flags a session as stalled. |
-| `stall_board_ms` | `600000` | Board silence that flags an active task. |
-| `unattached_ms` | `120000` | Grace before an unattached active task is flagged. |
-| `await_verdict_ms` | `300000` | Review age before `AWAIT_VERDICT` fires. |
-| `pending_nudge_ms` | `120000` (`60000` shipped) | Pending-task age before it is appended as a footer to `board_*` tool results (0 disables). |
-| `wake_cooldown_ms` | `60000` | Reserved: wake cooldown (currently hardcoded in `index.js`). |
+| `max_nudges` | `3` | Maximum escalation nudges per epoch for a stalled/looping lane. |
+
+Flags are state-driven: `LOOP` and `NO_PROGRESS` from step/tool counters,
+`UNREPORTED` once execution ended without a RESULT, `UNATTACHED` for active
+unattached lanes. Plain idle with no RESULT moves an attached running lane to
+review immediately when it has no live children. Legacy time-threshold keys are
+accepted as unknown config but ignored.
 
 ### Gate / cadence
 
@@ -252,9 +248,9 @@ fixed.
 Repeat nudges are throttled to once every four additional counted calls
 (`src/gates/status-gate.js:103-104`).
 
-Reserved keys (`kill_stalled`, `auto_remove_done`, `nudge_mode`,
-`wake_cooldown_ms`) are accepted but not consumed by the current source. Treat
-them as forward-compatible configuration, not live behavior.
+Reserved keys (`kill_stalled`, `auto_remove_done`, `nudge_mode`) are accepted
+but not consumed by the current source. Treat them as forward-compatible
+configuration, not live behavior.
 
 ## Documentation map
 

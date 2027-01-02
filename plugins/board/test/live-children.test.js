@@ -25,7 +25,7 @@ function harness({ messages = [], children = [] } = {}) {
     idle_at: 0,
   };
   const ctx = {
-    cfg: { no_message_quiet_ms: 0, stall_idle_ms: 1e9, review_wake: true },
+    cfg: { review_wake: true },
     sessions: new Map([["ses_parent", record]]),
     store: {
       readBoard: async () => ({ messages }),

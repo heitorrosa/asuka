@@ -74,7 +74,7 @@ function tools(store) {
       ctx: { session: { get: async () => ({}) } },
       store,
       tasks: { list: () => [], get: () => null, addPost: async () => {} },
-      config: { rate_limit_per_min: 0 },
+      config: { },
     },
   );
   return map;

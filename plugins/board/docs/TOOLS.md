@@ -8,11 +8,12 @@ validation failures.
 
 Common behavior:
 
-- **Rate limit.** Each sender has a `board_post` token bucket
-  (`rate_limit_per_min` refill, `rate_limit_burst` capacity; defaults 6/min and
-  burst 3, only `0` disables the check, absent uses the defaults;
-  `src/tools/index.js:34-53`). Exceeding it returns a normal error JSON, not a
-  crash.
+- **No rate limit.** `board_post` has no token bucket or cooldown. Direct
+  `ASK`/`HOLD`/`VETO` wakes the resolved target once through the serialized
+  per-recipient queue (identical queued bodies coalesce), and the tool returns
+  the truthful wake receipt (`sent`, `wake-failed`, or `unbound`). Recipients
+  must be `main`, `ALL`, a known task id, a board participant, or a session
+  bound to the same root.
 - **Root resolution.** Most tools resolve the caller's root from `bind.json`,
   the in-memory `rootCache`, `OPENCODE_BOARD_ROOT`, then by walking the session
   `parentID` chain (max 16). An unbound session with no derivable root is

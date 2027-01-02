@@ -144,23 +144,23 @@ test("liveness: an idle lane with no posts wakes on review once it has been quie
   assert.deepEqual(calls, [{ target: ROOT, text: ready("t-x") }]);
 });
 
-test("liveness: a freshly seeded lane is not sent to review on its first idle", async () => {
+test("liveness: a freshly seeded lane with no posts goes to review on first idle", async () => {
   const { liveness, calls, transitions } = livenessHarness({ messages: [] });
 
   await liveness.onSessionIdle("ses_x");
 
-  assert.deepEqual(transitions, []);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(transitions, [{ id: "t-x", status: "review" }]);
+  assert.deepEqual(calls, [{ target: ROOT, text: ready("t-x") }]);
 });
 
-test("liveness: a fresh no-message lane is not sent to review on its first idle", async () => {
+test("liveness: a fresh no-message lane goes to review on idle without waiting on a clock", async () => {
   const { liveness, calls, transitions } = livenessHarness({ messages: [] });
   liveness.ingest({ type: "session.execution.started", properties: { sessionID: "ses_x" } });
 
   await liveness.onSessionIdle("ses_x");
 
-  assert.deepEqual(transitions, []);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(transitions, [{ id: "t-x", status: "review" }]);
+  assert.deepEqual(calls, [{ target: ROOT, text: ready("t-x") }]);
 });
 
 test("liveness: a no-message lane quiet for 11s does move to review", async () => {

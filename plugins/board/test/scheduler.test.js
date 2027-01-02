@@ -62,80 +62,61 @@ test("tick does not overlap", async () => {
   assert.equal(livenessTicks, 1);
 });
 
-test("start/stop are idempotent and the interval is unref'd", () => {
-  const realSet = globalThis.setInterval;
-  const realClear = globalThis.clearInterval;
-  let created = 0;
-  let cleared = 0;
-  let unrefs = 0;
-  const handle = { unref: () => unrefs++ };
-  globalThis.setInterval = () => {
-    created += 1;
-    return handle;
+test("scheduler has no start/stop and board src has no scheduling setInterval", () => {
+  const scheduler = createScheduler({ tasks: {}, liveness: {}, roots: () => [] });
+  assert.equal(typeof scheduler.tick, "function");
+  assert.equal(scheduler.start, undefined);
+  assert.equal(scheduler.stop, undefined);
+
+  const root = new URL("../src/", import.meta.url);
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = new URL(entry.name, dir.href.endsWith("/") ? dir : new URL(dir.href + "/"));
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".js")) files.push(full);
+    }
   };
-  globalThis.clearInterval = () => cleared++;
-
-  try {
-    const scheduler = createScheduler({ tasks: {}, liveness: {}, roots: () => [] });
-    scheduler.start();
-    scheduler.start();
-    assert.equal(created, 1);
-    assert.equal(unrefs, 1);
-
-    scheduler.stop();
-    scheduler.stop();
-    assert.equal(cleared, 1);
-
-    scheduler.start();
-    assert.equal(created, 2);
-    scheduler.stop();
-    assert.equal(cleared, 2);
-  } finally {
-    globalThis.setInterval = realSet;
-    globalThis.clearInterval = realClear;
+  walk(root);
+  for (const file of files) {
+    const rel = file.pathname;
+    const source = fs.readFileSync(file, "utf8");
+    if (!/setInterval/.test(source)) continue;
+    assert.equal(rel.endsWith("/src/store.js"), true, `setInterval is only allowed in store lock: ${rel}`);
   }
 });
 
-test("AWAIT_VERDICT fires once per epoch for a review task", async () => {
+test("NO_PROGRESS fires once per epoch from step counters, no timer", async () => {
   let clock = 1_000_000;
   const woken = [];
-  const task = { id: "t1", status: "review", last_post_at: clock - 10_000, session_id: "ses1" };
+  const task = { id: "t1", status: "running", last_post_at: clock, session_id: "ses1" };
   const liveness = createLiveness({
     tasks: {
       get: async () => task,
       list: async () => [task],
       transition: async () => task,
     },
-    config: {
-      root: "root1",
-      await_verdict_ms: 5_000,
-      nudge_after_ms: 0,
-      nudge_interval_ms: 0,
-      max_nudges: 5,
-    },
+    config: { root: "root1", max_nudges: 5, no_progress_steps: 2 },
     wake: async (_target, text) => woken.push(text),
     now: () => clock,
   });
 
-  liveness.seed("ses1", { taskId: "t1", lastPostAt: task.last_post_at, status: "review" });
+  liveness.seed("ses1", { taskId: "t1", attached: true, status: "running" });
+  await liveness.tick();
+  assert.equal(woken.length, 0, "a fresh lane is not flagged by age");
 
+  liveness.ingest({ type: "session.step.ended", properties: { sessionID: "ses1" } });
+  liveness.ingest({ type: "session.step.ended", properties: { sessionID: "ses1" } });
   await liveness.tick();
   assert.equal(woken.length, 1);
-  assert.match(woken[0], /AWAIT_VERDICT/);
+  assert.match(woken[0], /NO_PROGRESS/);
 
-  // Same epoch: the flag must not fire again.
   await liveness.tick();
-  assert.equal(woken.length, 1);
+  assert.equal(woken.length, 1, "same epoch does not nudge again");
 
-  // A new event opens a fresh epoch, so it may fire again.
-  liveness.ingest({ type: "session.step.started", properties: { sessionID: "ses1", taskID: "t1" } });
-  clock += 1_000;
+  liveness.ingest({ type: "session.step.ended", properties: { sessionID: "ses1" } });
   await liveness.tick();
   assert.equal(woken.length, 2);
-});
-
-test("digest renders the AWAIT_VERDICT line", () => {
-  assert.match(renderNudge("AWAIT_VERDICT", { taskId: "t1" }), /board_verdict/);
 });
 
 // A lane that attached during the subagent call must not be reset to
@@ -216,7 +197,7 @@ test("onSessionIdle still moves a RESULT post to review", async () => {
 });
 
 
-function nudgeFixture({ list = [], config = { pending_nudge_ms: 60_000 }, start = 1_000_000 } = {}) {
+function nudgeFixture({ list = [], config = {}, start = 1_000_000 } = {}) {
   let clock = start;
   const wakes = [];
   let listCalls = 0;
@@ -250,7 +231,7 @@ test("tick never wakes or lists tasks for pending work", async () => {
       { id: "a", status: "ready", dispatched_by: "ses_a", updated_at: 1_000_000 - 600_000 },
       { id: "b", status: "review", dispatched_by: "ses_b", last_post_at: 1_000_000 - 600_000 },
     ],
-    config: { pending_nudge_ms: 60_000 },
+    config: {},
   });
 
   await t.scheduler.tick();
@@ -261,44 +242,33 @@ test("tick never wakes or lists tasks for pending work", async () => {
   assert.equal(t.listCalls(), 0, "the tick does not list tasks");
 });
 
-test("pendingSummary counts ready+review older than the interval", async () => {
+test("pendingSummary counts ready+review regardless of age", async () => {
   const t = nudgeFixture({
     list: [
-      { id: "a", status: "ready", updated_at: 1_000_000 - 60_000 },
-      { id: "b", status: "review", last_post_at: 1_000_000 - 120_000 },
-      { id: "fresh", status: "ready", updated_at: 1_000_000 - 59_999 },
+      { id: "a", status: "ready", updated_at: 1_000_000 },
+      { id: "b", status: "review", last_post_at: 1_000_000 },
+      { id: "old", status: "ready", updated_at: 1 },
       { id: "done", status: "done", updated_at: 1_000_000 - 600_000 },
     ],
-    config: { pending_nudge_ms: 60_000 },
+    config: {},
   });
 
   const result = await t.scheduler.pendingSummary("root1");
-  assert.equal(result.count, 2);
-  assert.equal(result.text, "[board] 2 pending task(s); post a verdict or resume them.");
+  assert.equal(result.count, 3);
+  assert.equal(result.text, "[board] 3 pending task(s); post a verdict or resume them.");
 });
 
 test("pendingSummary accepts { root } and is empty at count 0", async () => {
   const t = nudgeFixture({
-    list: [{ id: "a", status: "ready", updated_at: 999_999 }],
-    config: { pending_nudge_ms: 60_000 },
+    list: [{ id: "a", status: "done", updated_at: 999_999 }],
+    config: {},
   });
 
   const result = await t.scheduler.pendingSummary({ root: "root1" });
   assert.deepEqual(result, { count: 0, text: "" });
 });
 
-test("pendingSummary is off when pending_nudge_ms is 0 and does not list", async () => {
-  const t = nudgeFixture({
-    list: [{ id: "a", status: "ready", updated_at: 0 }],
-    config: {},
-  });
-
-  const result = await t.scheduler.pendingSummary("root1");
-  assert.deepEqual(result, { count: 0, text: "" });
-  assert.equal(t.listCalls(), 0, "disabled config must not read tasks");
-});
-
 test("pendingSummary is empty without a root or tasks", async () => {
-  const scheduler = createScheduler({ tasks: {}, config: { pending_nudge_ms: 60_000 } });
+  const scheduler = createScheduler({ tasks: {}, config: {} });
   assert.deepEqual(await scheduler.pendingSummary(null), { count: 0, text: "" });
 });

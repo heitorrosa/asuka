@@ -12,8 +12,8 @@ split and the boundaries between modules.
   (`<root>.lock`) and atomic rename (`writeJsonAtomic`).
 - **Fail open.** Hook failures are logged and swallowed so a broken board can
   never wedge a session. Only explicit `ToolError` refusals block a tool.
-- **No daemon.** A single `setInterval(1000)` tick inside the host process
-  drives promotion, liveness, and pending nudges.
+- **No daemon.** No background timer: one-shot `scheduler.tick()` runs from
+  `hooks.js` at tool and event boundaries; liveness is state-driven.
 - **Stable prompt prefix.** The board block injected into context contains only
   identity (`task`, `worktree`, `root`) so it does not invalidate the prompt
   cache on every seq bump.
@@ -23,7 +23,7 @@ split and the boundaries between modules.
 ```
 src/index.js          Plugin entry: loadConfig, BoardStore, worktrees,
                       TaskService, admission, liveness, scheduler, wake(),
-                      registerTools, registerHooks, scheduler.start, disposer.
+                      registerTools, registerHooks, tick injection, disposer.
    ├── config.js       loadConfig(ctx): DEFAULT_CONFIG + config.json + ctx.options.
    ├── store.js        BoardStore: paths, JSON IO, lock, bind, normalize.
    ├── tasks/index.js   TaskService: create/claim/admit/attach/transition/release.
@@ -31,7 +31,7 @@ src/index.js          Plugin entry: loadConfig, BoardStore, worktrees,
    ├── ids.js          taskId / worktreeIdFor / headerFor / parseHeader / sanitize.
    ├── admission/index.js beforeTool/afterTool for the `subagent` tool.
    ├── liveness/index.js Event ingest, flags, nudges, snapshots, escalations.
-   ├── scheduler.js    Tick loop: promote, liveness.tick, pendingNudge.
+   ├── scheduler.js    One-shot tick: promote, liveness.tick, pendingSummary.
    ├── metrics.js      Board/task metrics and dependency-free table render.
    ├── digest.js       Board block, nudge line, conversation digest.
    ├── host/binding.js  Root/canonicalBasis/permissions/autoAttachSession/postAutoAck.
@@ -43,7 +43,7 @@ src/index.js          Plugin entry: loadConfig, BoardStore, worktrees,
    ├── tools.js        Barrel (11 lines): named re-exports of tools/* and
    │                   host/binding/ids helpers; exports registerTools.
    └── tools/
-        index.js       registerTools orchestrator + board_post rate limit.
+        index.js       registerTools orchestrator + shared deps.
         board.js       board_attach, board_post, board_read, board_reset.
         tasks.js       board_task_create, board_task_claim, board_task_attach,
                        board_task_list, board_task_resume, board_task_cancel,
@@ -100,14 +100,15 @@ The `context` hook runs on every context assembly: it resolves the session's
 root, seeds liveness identity, and injects a stable `<board>` block.
 
 The event subscription feeds `liveness.ingest` with session and worktree events;
-the scheduler tick calls `liveness.tick` once per second.
+`hooks.js` awaits one-shot `scheduler.tick()` after tool and event boundaries,
+which calls `liveness.tick` with no interval.
 
 ## State files and their writers
 
 | Path | Writer | Reader |
 | --- | --- | --- |
 | `<root>.json` | `tools/board.js` via `store.writeBoard`; `host/binding.js` ACK | `board_read`, `board_post`, digest |
-| `<root>.tasks.json` | `tasks/index.js` via `store.writeTasks` | every tool, scheduler, liveness |
+| `<root>.tasks.json` | `tasks/index.js` via `store.writeTasks` | every tool, one-shot tick, liveness |
 | `<root>.metrics/<task>.json` | `liveness.persist` | metrics tools, diagnostics |
 | `<root>.lock` | `store.withLock` | all mutators |
 | `bind.json` | `host/binding.js` and `tools/board.js` | root resolution, `isCallerAuthorized` |
@@ -130,8 +131,8 @@ of truth for status and the board is the source of truth for messages.
   Each hook may run concurrently for different sessions. The gate state maps are
   keyed by session id, so two sessions do not share debt.
 - **Scheduler:** `tick()` has a `running` guard so overlapping ticks cannot
-  promote twice. `start()` installs `setInterval(1000).unref()` so the timer
-  never holds the process open.
+  promote twice. It is called one-shot at tool/event boundaries; there is no
+  interval or timer.
 - **Atomic writes:** `writeJsonAtomic` writes a `.tmp` sibling and renames it
   over the target. Leftover `.tmp` files can appear after a crash; they are
   ignored by readers.
@@ -142,7 +143,7 @@ OpenCode can reload plugins without restarting the process. On setup the plugin
 looks for `globalThis["__opencode_board_plugin_disposer"]`, awaits the previous
 disposer if present, then installs its own. The disposer:
 
-- stops the scheduler tick,
+- drops the tick dependency (no timer to stop),
 - aborts the event subscription loop's `AbortController` via `hooks.abort()`,
 - stops liveness,
 - disposes the status gate and every registration returned by `registerHooks`.

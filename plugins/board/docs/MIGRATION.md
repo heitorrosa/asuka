@@ -39,9 +39,9 @@ Copy-Item -Recurse -Force $live (Join-Path $bak "board")
 git -C C:\Users\Administrator\.config\opencode status --porcelain | Set-Content (Join-Path $bak "status.txt")
 ```
 
-Keep `config.json` from the **live** copy. It may carry local overrides (for
-example `pending_nudge_ms`) that the fork should not silently replace. If the
-fork's `config.json` differs, diff them and decide explicitly:
+Keep `config.json` from the **live** copy. It may carry local overrides that
+the fork should not silently replace. If the fork's `config.json` differs, diff
+them and decide explicitly:
 
 ```powershell
 Compare-Object `

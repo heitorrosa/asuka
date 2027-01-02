@@ -18,8 +18,15 @@ export function wakeKind(text) {
 
 // Ordered delivery attempts: synthetic first, then the flat and nested prompt
 // shapes.
-export function wakeAttempts(api, { sessionID, text, kind }) {
+export function wakeAttempts(api, opts = {}) {
+  const { sessionID, text, kind } = opts;
   const body = String(text || "[board] You have a pending board item. Read the board.");
+  const metadata = { board: true, kind: kind || wakeKind(body) };
+  const meta = opts.meta && typeof opts.meta === "object" ? opts.meta : {};
+  for (const key of ["root", "taskId", "seq", "messageId"]) {
+    const value = opts[key] != null ? opts[key] : meta[key];
+    if (value != null) metadata[key] = value;
+  }
   const attempts = [];
   if (api && typeof api.synthetic === "function") {
     attempts.push(() =>
@@ -28,7 +35,7 @@ export function wakeAttempts(api, { sessionID, text, kind }) {
         text: body,
         delivery: "queue",
         resume: true,
-        metadata: { board: true, kind: kind || wakeKind(body) },
+        metadata,
       }),
     );
   }

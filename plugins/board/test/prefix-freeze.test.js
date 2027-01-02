@@ -38,7 +38,7 @@ function harness({ tasks = [], statusNudge = false, board = null } = {}) {
     event: { subscribe: async function* () {} },
   };
   const deps = {
-    config: { root: "root1", pending_nudge_ms: 60000 },
+    config: { root: "root1" },
     store: { readBoard: () => board },
     tasks: { list: () => tasks, get: () => null },
     liveness: { ingest() {}, seed() {}, snapshot: () => null, onSessionIdle: async () => {} },

@@ -39,7 +39,7 @@ Small modules are also cheaper to review and to bisect when a test regresses.
 | `src/metrics.js` | Metrics + table render |
 | `src/worktrees.js` | Worktree surfaces |
 | `src/digest.js` | Board block / nudge / conversation digest |
-| `src/scheduler.js` | One-second tick |
+| `src/scheduler.js` | One-shot turn-driven tick |
 | `src/gates/status-gate.js` | Status cadence |
 | `src/config.js` | Config merge |
 | `src/gates/review-gate.js` | Review debt |
@@ -50,7 +50,7 @@ Small modules are also cheaper to review and to bisect when a test regresses.
 
 ```
 src/index.js          setup/wiring only: build services, registerTools,
-                      registerHooks, scheduler.start, dispose.
+                      registerHooks, tick injection, dispose.
 src/hooks.js          The four hook registrations (execute.before,
                       execute.after, context, event stream) and their exact
                       ordering; returns { registrations, abort }.
@@ -58,7 +58,7 @@ src/host/binding.js        Root resolution, canonical basis, worktree permission
                       autoAttachSession, postAutoAck.
 src/tools.js          Barrel (11 lines): named re-exports of src/tools/* and
                       binding/ids helpers.
-src/tools/index.js    registerTools orchestrator + shared deps + rate limit.
+src/tools/index.js    registerTools orchestrator + shared deps.
 src/tools/context.js  resolveRoot / rootCache / identity helpers.
 src/tools/board.js    board_attach, board_post, board_read, board_reset.
 src/tools/tasks.js    board_task_create, board_task_claim, board_task_attach,

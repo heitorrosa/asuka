@@ -18,7 +18,7 @@ on reload (see [Architecture](ARCHITECTURE.md#disposer-and-watcher-implications)
 | 3 | `execute.after` | `hooks.js` (`registerHooks`) | Post-call bookkeeping, attach seeding, notices. |
 | 4 | `ctx.session.hook("context")` | `hooks.js` (`registerHooks`) | Injects the stable `<board>` identity block. |
 | 5 | `ctx.event.subscribe` | `hooks.js` (`registerHooks`) | Streams session/worktree events into `liveness.ingest`. |
-| 6 | `scheduler.start()` | `index.js` | One-second tick for promotion, liveness, pending nudges. |
+| 6 | one-shot `tick()` | `hooks.js` (after tool/event boundaries) | Promotes ready tasks and ticks liveness; no timer. |
 
 Registration 1 runs inside `setup` after services are constructed, because the
 tool handlers close over `deps` (store, tasks, worktrees, config, admission,
@@ -141,15 +141,17 @@ counters but do not finalize the session.
 
 ## scheduler
 
-`scheduler.start()` installs `setInterval(1000).unref()`. Each tick:
+There is no scheduler interval or background loop. `scheduler.tick()` is a
+one-shot pump awaited by `hooks.js` after `execute.after` and after event
+ingest/idle handling:
 
 1. guards against re-entry,
 2. `tasks.promoteReady` for every root,
-3. `liveness.tick` for stall/nudge checks,
-4. `pendingNudge` per root for ready + review backlog.
+3. `liveness.tick` for state-driven flags/nudges.
 
-`unref()` means the timer never keeps a headless process alive. The scheduler is
-started immediately after liveness is constructed and stopped by the disposer.
+`pendingSummary` appends the ready + review backlog footer to `board_*` results
+whenever work is pending, with no age threshold. The only timers left in the
+plugin are the store lock retry (`store.js`).
 
 ## Refusal contract
 

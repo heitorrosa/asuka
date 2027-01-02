@@ -260,9 +260,8 @@ export function createAdmission({ ctx, store, tasks, config = {}, wake, digestCa
     try {
       admitted = await tasks.admit(root, headerLine, event.sessionID);
     } catch (err) {
-      // Lock contention is transient: retry once before surfacing the refusal.
+      // Lock contention is transient: retry once immediately before surfacing the refusal.
       if (err && err.code === "ELOCKED") {
-        await new Promise((resolve) => setTimeout(resolve, 50));
         try {
           admitted = await tasks.admit(root, headerLine, event.sessionID);
         } catch (retryErr) {
@@ -455,7 +454,7 @@ export function createAdmission({ ctx, store, tasks, config = {}, wake, digestCa
             try {
               const task = (typeof tasks.get === "function" ? await tasks.get(root, taskId) : null) || current;
               const target = (task && (task.created_by || task.dispatched_by)) || root;
-              await wake(target, reviewWakeText(task));
+              await wake(target, reviewWakeText(task), { kind: "review", root, taskId });
             } catch {
               /* a failed wake must never fail the transition */
             }

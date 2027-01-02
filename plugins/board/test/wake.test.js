@@ -86,3 +86,21 @@ test("wake: attempts are ordered synthetic, flat prompt, nested prompt", () => {
   const api = recordingApi();
   assert.equal(wakeAttempts(api, { sessionID: "s", text: "x" }).length, 3);
 });
+
+test("wake: board metadata merges kind, root, taskId, seq and messageId", async () => {
+  const api = recordingApi();
+  await deliverWake(api, {
+    sessionID: "ses_5",
+    text: "[board] direct ASK",
+    kind: "direct",
+    meta: { kind: "direct", root: "ses_root", taskId: "t-1", seq: 4, messageId: "m4" },
+  });
+  assert.deepEqual(api.calls[0][1].metadata, {
+    board: true,
+    kind: "direct",
+    root: "ses_root",
+    taskId: "t-1",
+    seq: 4,
+    messageId: "m4",
+  });
+});

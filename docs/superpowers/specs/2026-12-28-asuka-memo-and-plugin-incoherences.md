@@ -1,3 +1,5 @@
+> Historical audit note (pre-t-mydq7iz9-8d1f): the rate limiter, `rate_limit_per_min`/`rate_limit_burst`, wake cooldown and time-based liveness config described below were removed. Current behavior is turn-driven liveness and serialized wake routing.
+
 # Asuka memo usage, plugin incoherences and docs drift design (2026-12-28)
 
 Citation convention: bare `file.ext:N` or `:N` within a bullet inherits the full path last given in that bullet or its parent section; all citations are against HEAD `ca57130`.

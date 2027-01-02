@@ -1,9 +1,9 @@
-// Lane 2 transition tests: RESULT -> review, verdict, review timeout.
+// Lane 2 transition tests: RESULT -> review and verdict.
 import test from "node:test";
 import assert from "node:assert/strict";
 
 process.env.OPENCODE_BOARD_ROOT = "review-transitions-test";
-const { boardPostTool, resultReviewPlan, reviewTimeoutMs } = await import("../src/tools/board.js");
+const { boardPostTool, resultReviewPlan } = await import("../src/tools/board.js");
 const { taskAttachTool, taskVerdictTool } = await import("../src/tools/tasks.js");
 const { tick } = await import("../src/liveness/tick.js");
 
@@ -41,7 +41,7 @@ function boardDeps(tasks) {
   const state = { board: null };
   return {
     state,
-    config: { review_timeout_ms: 1000 },
+    config: {},
     ctx: {},
     tasks,
     store: {
@@ -82,8 +82,7 @@ function workerTask(extra = {}) {
 test("RESULT from the worker parks the task in requested review", async () => {
   const tasks = fakeTasks([workerTask()]);
   const deps = boardDeps(tasks);
-  const tool = boardPostTool(deps, () => false);
-  const at = Date.now();
+  const tool = boardPostTool(deps);
   const out = await tool.execute(
     { to: "main", type: "RESULT", body: "[t1;wt-t1] RESULT: done" },
     { sessionID: "w1", messageID: "m1" },
@@ -94,13 +93,13 @@ test("RESULT from the worker parks the task in requested review", async () => {
   assert.equal(task.review_state, "requested");
   assert.equal(task.review_round, 1);
   assert.equal(task.reviewer_session_id, null);
-  assert.ok(task.review_deadline_at >= at + 900 && task.review_deadline_at <= at + 5000);
+  assert.equal(task.review_deadline_at, null);
 });
 
 test("a second RESULT appends the message but changes no review field", async () => {
   const tasks = fakeTasks([workerTask()]);
   const deps = boardDeps(tasks);
-  const tool = boardPostTool(deps, () => false);
+  const tool = boardPostTool(deps);
   await tool.execute({ to: "main", type: "RESULT", body: "[t1;wt-t1] RESULT: first" }, { sessionID: "w1", messageID: "m1" });
   const afterFirst = { ...tasks.rows.get("t1") };
   await tool.execute({ to: "main", type: "RESULT", body: "[t1;wt-t1] RESULT: again" }, { sessionID: "w1", messageID: "m2" });
@@ -113,7 +112,7 @@ test("a reviewer RESULT never transitions the task", async () => {
     workerTask({ status: "review", review_state: "active", reviewer_session_id: "rev1", review_round: 1 }),
   ]);
   const deps = boardDeps(tasks);
-  const tool = boardPostTool(deps, () => false);
+  const tool = boardPostTool(deps);
   await tool.execute({ to: "main", type: "RESULT", body: "[t1;wt-t1] RESULT: looked fine" }, { sessionID: "rev1", messageID: "m1" });
   const task = tasks.rows.get("t1");
   assert.equal(task.status, "review");
@@ -127,8 +126,6 @@ test("resultReviewPlan: worker only, active status only", () => {
   assert.equal(resultReviewPlan(task, "someone-else", 5000, {}), null);
   assert.equal(resultReviewPlan(workerTask({ status: "review" }), "w1", 5000, {}), null);
   assert.equal(resultReviewPlan(workerTask({ status: "done" }), "w1", 5000, {}), null);
-  assert.equal(reviewTimeoutMs({ review_timeout_ms: 42 }), 42);
-  assert.equal(reviewTimeoutMs({}), 30 * 60 * 1000);
 });
 
 test("verdict done from the reviewer seat closes the task", async () => {
@@ -214,7 +211,7 @@ test("reviewer attach takes the seat and binds without touching worker fields", 
   const binds = {};
   const deps = {
     ctx: { session: { update() {} } },
-    config: { review_timeout_ms: 5000 },
+    config: {},
     tasks,
     store: {
       boardPath: () => "C:/tmp/review-transitions/board.json",
@@ -329,7 +326,7 @@ function tickCtx(tasks, timestamp) {
   return {
     wakes,
     ctx: {
-      cfg: { review_timeout_ms: 1000, review_wake: true, stall_idle_ms: 1e9, no_message_quiet_ms: 1e9 },
+      cfg: { review_wake: true },
       sessions: new Map([["w1", record]]),
       state: { ticking: false, stopped: false },
       tasks,
@@ -343,7 +340,7 @@ function tickCtx(tasks, timestamp) {
   };
 }
 
-test("review timeout re-requests once and wakes main", async () => {
+test("review tick does not expire a deadline and does not wake", async () => {
   const tasks = fakeTasks([
     workerTask({ status: "review", review_state: "active", reviewer_session_id: "rev1", review_round: 1, review_deadline_at: 1500 }),
   ]);
@@ -351,30 +348,22 @@ test("review timeout re-requests once and wakes main", async () => {
   await tick(ctx);
   const task = tasks.rows.get("t1");
   assert.equal(task.status, "review");
-  assert.equal(task.review_state, "requested");
-  assert.equal(task.reviewer_session_id, null);
-  assert.equal(task.review_round, 2);
-  assert.equal(task.review_timeouts, 1);
-  assert.equal(task.review_deadline_at, 3000);
-  assert.ok(wakes.length >= 1);
+  assert.equal(task.review_state, "active");
+  assert.equal(task.review_round, 1);
+  assert.equal(wakes.length, 0);
 });
 
-test("the second review timeout stalls the task", async () => {
-  const tasks = fakeTasks([
-    workerTask({
-      status: "review",
-      review_state: "requested",
-      review_round: 2,
-      review_timeouts: 1,
-      review_deadline_at: 1500,
-    }),
-  ]);
+test("missing report on an ended worker stalls immediately", async () => {
+  const tasks = fakeTasks([workerTask({ status: "running" })]);
   const { ctx } = tickCtx(tasks, 2000);
+  const record = ctx.sessions.get("w1");
+  record.taskStatus = "running";
+  record.ended = true;
+  record.ended_at = 2000;
   await tick(ctx);
   const task = tasks.rows.get("t1");
   assert.equal(task.status, "stalled");
-  assert.equal(task.stall_kind, "review_timeout");
-  assert.equal(task.review_timeouts, 2);
+  assert.equal(task.stall_kind, "no_result");
 });
 
 test("main is refused when a reviewer is seated", async () => {
@@ -421,7 +410,7 @@ test("a verdict refusal carries isError true", async () => {
   assert.match(JSON.parse(out.content).message, /required/);
 });
 
-test("a live review deadline is left alone", async () => {
+test("review tick leaves a requested review alone", async () => {
   const tasks = fakeTasks([
     workerTask({ status: "review", review_state: "active", reviewer_session_id: "rev1", review_deadline_at: 9000 }),
   ]);

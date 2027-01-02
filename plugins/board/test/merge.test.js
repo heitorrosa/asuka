@@ -50,7 +50,7 @@ function depsFor(dir, repo, task, over = {}) {
     ctx: { session: { get: async () => ({}) } },
     store,
     tasks: { get: () => task, list: () => [task], transition: async () => task, ...over.tasks },
-    config: { canonical_dir: repo, rate_limit_per_min: 0 },
+    config: { canonical_dir: repo },
   };
 }
 

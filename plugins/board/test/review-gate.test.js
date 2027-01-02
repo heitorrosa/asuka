@@ -55,7 +55,7 @@ function tickHarness() {
     },
   };
   const ctx = {
-    cfg: { no_message_quiet_ms: 0, stall_idle_ms: 1e9 },
+    cfg: {},
     sessions: new Map([[record.sessionID, record]]),
     store: { readBoard: async () => ({ messages: [{ task_id: "t-parent", from: "ses_parent", body: "[t-parent;wt-t-parent] RESULT: done", ts: 50000, seq: 1 }] }) },
     tasks,

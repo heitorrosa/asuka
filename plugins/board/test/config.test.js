@@ -29,8 +29,8 @@ test("state board dir defaults under ~/.local/share/opencode/board", () => {
 
 test("ctx.options override max_workers and invalid numerics fall back", () => {
   const config = loadConfig({
-    options: { max_workers: "2", stall_idle_ms: "nope" },
+    options: { max_workers: "2", max_attempts: "nope" },
   });
   assert.equal(config.max_workers, 2);
-  assert.equal(config.stall_idle_ms, DEFAULT_CONFIG.stall_idle_ms);
+  assert.equal(config.max_attempts, DEFAULT_CONFIG.max_attempts);
 });
