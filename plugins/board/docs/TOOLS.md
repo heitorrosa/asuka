@@ -89,8 +89,9 @@ Append a message to the board.
   `Stored. Only a direct ASK/HOLD/VETO wakes its target; never resumes or
   approves any agent.`
 - **Side effects:**
-  - dedupes by `sessionID | messageID | sha256(args)`; a retry with different
-    args returns `Conflict`;
+  - dedupes by `sessionID | messageID | sha256(to,type,body,reply_to,task_id)[:16]`;
+    an exact retry returns the stored receipt, while distinct posts sharing
+    `sessionID` + `messageID` are accepted;
   - refuses self-posts;
   - recipient must be a participant unless `main`/`ALL`;
   - worker posts must start with the header;
@@ -99,7 +100,7 @@ Append a message to the board.
   - a direct `ASK`/`HOLD`/`VETO` (not `main`/`ALL`) wakes the target;
   - bumps task metrics (`msgs`, `last_post_at`).
 - **Who:** any bound participant.
-- **Failure:** invalid type/body, unknown recipient, self-post, dedupe conflict.
+- **Failure:** invalid type/body, unknown recipient, self-post.
 
 ---
 
@@ -134,7 +135,7 @@ Reset the board to empty, keeping the root.
 - **Side effects:** clears messages/participants/dedupe, resets counters and
   `rootCache`.
 - **Who:** main/root only (`isCallerAuthorized`).
-- **Failure:** stale `revision` → `Conflict`.
+- **Failure:** stale `revision` → `Stale revision: expected ...` error.
 
 ---
 
