@@ -187,7 +187,7 @@ export function boardPostTool(deps) {
       const messageID = (context && context.messageID) || "";
       const argsHash = crypto
         .createHash("sha256")
-        .update(JSON.stringify([requestedTo, type, body, (args && args.reply_to) || null]))
+        .update(JSON.stringify([requestedTo, type, body, (args && args.reply_to) || null, (args && args.task_id) || null]))
         .digest("hex")
         .slice(0, 16);
       const exactKey = sessionID + "|" + messageID + "|" + argsHash;
@@ -242,11 +242,6 @@ export function boardPostTool(deps) {
             return {
               content: okJson({ id: m.id, from: m.from, to: m.to, type: m.type, receipt: RECEIPT }),
             };
-        }
-        const senderKey = sessionID + "|" + messageID;
-        for (const k of Object.keys(board.dedupe)) {
-          if (k !== exactKey && k.startsWith(senderKey + "|"))
-            return { content: errJson("Retry with different args detected for this call. Call board_read first.") };
         }
         if (to === who || to === sessionID) return { content: errJson("No self-posts.") };
         if (

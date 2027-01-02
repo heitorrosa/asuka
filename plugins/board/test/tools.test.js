@@ -142,6 +142,58 @@ test("board_post has no token-bucket rate limit", async () => {
   assert.equal(board.messages.length, 12);
 });
 
+test("board_post accepts distinct posts sharing sessionID+messageID and dedupes exact retries", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-dedupe-"));
+  const board = { messages: [], next_seq: 1, participants: [], dedupe: {} };
+  const post = postTools(fakePostStore(dir, board), {}).get("board_post");
+  const ctx = { sessionID: "ses_dup", messageID: "turn-1" };
+
+  const first = JSON.parse((await post.execute({ to: "ALL", type: "INFO", body: "first" }, ctx)).content);
+  const second = JSON.parse((await post.execute({ to: "ALL", type: "STATUS", body: "second" }, ctx)).content);
+  assert.equal(first.error, undefined);
+  assert.equal(second.error, undefined);
+  assert.notEqual(second.id, first.id);
+  assert.equal(board.messages.length, 2);
+
+  const retry = JSON.parse((await post.execute({ to: "ALL", type: "INFO", body: "first" }, ctx)).content);
+  assert.equal(retry.id, first.id, "exact retry must return the original receipt");
+  assert.equal(board.messages.length, 2);
+
+  const t1 = JSON.parse(
+    (await post.execute({ to: "ALL", type: "INFO", body: "same", task_id: "t1" }, ctx)).content,
+  );
+  const t2 = JSON.parse(
+    (await post.execute({ to: "ALL", type: "INFO", body: "same", task_id: "t2" }, ctx)).content,
+  );
+  assert.equal(t1.error, undefined);
+  assert.equal(t2.error, undefined);
+  assert.notEqual(t2.id, t1.id, "task_id is part of the dedupe key");
+  const t1Retry = JSON.parse(
+    (await post.execute({ to: "ALL", type: "INFO", body: "same", task_id: "t1" }, ctx)).content,
+  );
+  assert.equal(t1Retry.id, t1.id);
+  assert.equal(board.messages.length, 4);
+});
+
+test("board_post with empty messageID is not refused by auto-ACK dedupe keys", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-no-message-id-"));
+  const board = {
+    messages: [],
+    next_seq: 1,
+    participants: [],
+    dedupe: { "ses_a|auto-ack|t1": "msg-1" },
+  };
+  const post = postTools(fakePostStore(dir, board), {}).get("board_post");
+  const ctx = { sessionID: "ses_a" };
+
+  const first = JSON.parse((await post.execute({ to: "ALL", type: "INFO", body: "short status" }, ctx)).content);
+  assert.equal(first.error, undefined);
+  assert.equal(board.messages.length, 1);
+  const retry = JSON.parse((await post.execute({ to: "ALL", type: "INFO", body: "short status" }, ctx)).content);
+  assert.equal(retry.id, first.id);
+  assert.equal(board.messages.length, 1);
+});
+
 function fakeAttachDeps(dir, { task, board }) {
   let current = { ...task };
   const calls = { move: 0, update: 0, seed: 0 };
