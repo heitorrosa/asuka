@@ -43,6 +43,7 @@ const EXPECTED_TOOLS = [
   "board_task_create",
   "board_task_claim",
   "board_task_attach",
+  "board_task_dispatch",
   "board_task_list",
   "board_task_metrics",
   "board_task_resume",
@@ -66,7 +67,7 @@ function srcFiles() {
   return out;
 }
 
-test("parity: registerTools yields the 17 tool names in order", () => {
+test("parity: registerTools yields the 18 tool names in order", () => {
   const names = [];
   const editor = { add: (tool) => names.push(tool.name) };
   const deps = {
@@ -80,7 +81,7 @@ test("parity: registerTools yields the 17 tool names in order", () => {
   };
   registerTools(editor, deps);
   assert.deepEqual(names, EXPECTED_TOOLS);
-  assert.equal(names.length, 17);
+  assert.equal(names.length, 18);
 });
 
 test("parity: loadConfig({}) matches config.json plus only board_dir", () => {

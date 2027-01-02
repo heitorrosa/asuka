@@ -18,6 +18,7 @@ export const BOARD_TOOLS = [
   "board_task_create",
   "board_task_claim",
   "board_task_attach",
+  "board_task_dispatch",
   "board_task_list",
   "board_task_metrics",
   "board_task_resume",

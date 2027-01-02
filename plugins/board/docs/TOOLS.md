@@ -1,6 +1,6 @@
 # Tools
 
-The plugin registers 17 tools, in the order below, through
+The plugin registers 18 tools, in the order below, through
 `ctx.tool.transform` → `registerTools` (`src/tools/index.js`). `src/tools.js` is
 only a barrel. Every tool is a normal OpenCode tool: it returns a value the
 model sees, or returns an error object with `{ error: ... }`; it never throws for
@@ -42,7 +42,10 @@ Common behavior:
 The two **fallback** tools are `board_attach` and `board_task_attach`. They
 exist to recover from a missed automatic attach; the primary path is automatic
 (via dispatch + `pendingAttach`). Use them only when a tool reports
-`NOT ATTACHED`.
+`NOT ATTACHED`. For a board task, `board_task_dispatch` is the deterministic
+dispatch path (validates, creates the child session, attaches before any
+prompt, then starts `subagent`); direct `subagent` calls keep the legacy
+header-token admission path.
 
 ---
 
@@ -232,7 +235,35 @@ Attach to an already-created task using its header.
 - **Failure:** header mismatch, task missing, already bound to another session.
 
 Use only as the recovery path. The primary attach is automatic through the
-`subagent` admission/after hooks.
+`subagent` admission/after hooks, or through `board_task_dispatch`.
+
+---
+
+## board_task_dispatch
+
+Deterministically dispatch a ready task: validate, create the child session,
+attach it before any prompt, then start `subagent` on that session.
+
+| Field | Required | Type | Notes |
+| --- | --- | --- | --- |
+| `task_id` | yes | string | Ready task id from `board_task_create`. |
+| `prompt` | yes | string | Prompt for the child session (header on first line). |
+| `agent` | no | string | Override `task.agent` / `config.worker_agent`. |
+| `model` | no | object or string | Passed through to `session.create` (`{providerID, id}`). |
+| `description` | no | string | Subagent job description (default task title). |
+
+- **Returns:** `{ ok: true, task_id, worktree_id, header, worktree, workspace,
+  brief, sessionID, agent, status, model? }`.
+- **Side effects:** admits the task, creates the child session (`parentID` =
+  caller), claims the worktree, moves the session (git/shadow), applies
+  permissions, attaches, seeds liveness, writes bind, posts one deduped ACK,
+  then calls `subagent.execute` with the child `sessionID`.
+- **Who:** conductor/main only (`src/roles.js`); worker, reviewer and unbound
+  are denied.
+- **Failure:** unknown task, not `ready`, deps undone, caller worker slots
+  full, task already bound to another session, no `subagent` tool, or
+  `session.create`/attach failure (no `subagent` call; error keeps
+  `sessionID`).
 
 ---
 
@@ -396,6 +427,7 @@ No fields.
 | `board_task_create` | tasks, worktree, brief | no |
 | `board_task_claim` | tasks, worktree | no |
 | `board_task_attach` | tasks, bind, permissions | no |
+| `board_task_dispatch` | tasks, session, bind, permissions | **yes** (conductor) |
 | `board_task_list` | — | no |
 | `board_task_metrics` | — | no |
 | `board_task_resume` | tasks | **yes** |

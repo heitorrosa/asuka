@@ -12,6 +12,7 @@ import {
   taskCancelTool,
   taskClaimTool,
   taskCreateTool,
+  taskDispatchTool,
   taskListTool,
   taskResumeTool,
   taskVerdictTool,
@@ -66,6 +67,7 @@ export function registerTools(editor, deps) {
   editor.add(taskCreateTool(deps, config));
   editor.add(taskClaimTool(deps));
   editor.add(taskAttachTool(deps));
+  editor.add(taskDispatchTool(deps, config));
   editor.add(taskListTool(deps));
   editor.add(taskMetricsTool(deps, config));
   editor.add(taskResumeTool(deps));

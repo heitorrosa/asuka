@@ -13,7 +13,7 @@ import { readBind, writeBind, resetRootCache, sanitizeRoot, normalizeBoard } fro
 import { STATUS_NUDGE_TEXT } from "./gates/status-gate.js";
 import { goalNudgeText } from "./gates/goal-nudge.js";
 import { pendingReviewsFor } from "./gates/review-policy.js";
-import { createRoleGate } from "./roles.js";
+import { createRoleGate, toolName } from "./roles.js";
 import { pendingSummary } from "./scheduler.js";
 import { lastReadSeq } from "./store.js";
 import { admissionLogPath, hookTraceLogPath, appendLog, logPath } from "./load-state.js";
@@ -48,12 +48,15 @@ function logReviewGate(config, entry) {
 // A dispatch is the subagent or session_prompt tool itself (both are dispatch
 // primitives; a headerless call must be refused, never spawned silently), or
 // any before event whose first five non-empty prompt/text lines contain a
-// "[<task>;wt-...]" header (a renamed tool still admits).
+// "[<task>;wt-...]" header (a renamed tool still admits). board_* tools are
+// excluded: board_task_dispatch carries the header in its prompt but owns
+// validation/admission itself, so the legacy path must not pre-admit the task.
 const DISPATCH_LINE = /^\[[a-z0-9-]+;wt-[a-z0-9-]+\]/;
 
 export function isDispatch(event) {
   if (!event) return false;
   if (event.tool === "subagent" || event.tool === "session_prompt") return true;
+  if (toolName(event.tool || "").startsWith("board_")) return false;
   const input = (event && event.input) || {};
   const source =
     typeof input.prompt === "string"

@@ -7,6 +7,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { parseHeader } from "../ids.js";
+import { toolName } from "../roles.js";
 import { TERMINAL } from "../tasks/rules.js";
 // Cache-busted so binding edits reload with admission (index.js is not
 // re-evaluated on hot reload).
@@ -123,8 +124,9 @@ function textOf(input) {
 
 // Mirrors hooks.js isDispatch: subagent and session_prompt are always dispatch
 // primitives; any other tool dispatches when one of its first five non-empty
-// prompt/text lines is a header. Keeping it in sync stops admission from being
-// skipped (and the child spawned unattended).
+// prompt/text lines is a header. board_* tools are excluded: board_task_dispatch
+// owns admission and carries the header only for the child prompt. Keeping it in
+// sync stops admission from being skipped (and the child spawned unattended).
 const DISPATCH_LINE = /^\[[a-z0-9-]+;wt-[a-z0-9-]+\]/;
 
 function headerInFirstFive(text) {
@@ -142,6 +144,7 @@ function headerInFirstFive(text) {
 function isDispatchEvent(event, input) {
   if (!event) return false;
   if (event.tool === "subagent" || event.tool === "session_prompt") return true;
+  if (toolName(event.tool || "").startsWith("board_")) return false;
   if (event.isDispatch === true) return true;
   return headerInFirstFive(textOf(input));
 }
