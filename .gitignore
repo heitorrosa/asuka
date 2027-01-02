@@ -6,3 +6,5 @@ service.json
 demo-agent.txt
 runtime-probe/
 skills/
+# intentional tracked exception: /optimize and automation read this in clean clones
+!skills/self-optimization/SKILL.md
