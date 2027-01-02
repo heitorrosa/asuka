@@ -16,8 +16,8 @@ All config files live at the repo root and install to `~/.config/opencode/`:
 
 | File | Role |
 | --- | --- |
-| `opencode.json` | Host config: `shell: bash`, `default_agent: asuka`, `experimental.subagent_depth: 2`, built-in `build`/`plan`/`explore` disabled, global `webfetch`/`websearch` allow, `compaction.auto: false`, registry plugins and three remote MCP servers (`context7`, `grep_app`, `composio`). |
-| `cli.json` | UI preferences only (animations, sidebar, thinking hidden, verbosity low, devtools off, image preview off); no agent behavior changes. |
+| `opencode.json` | Host config: `shell: bash`, `default_agent: asuka`, `experimental.subagent_depth: 2`, built-in `build`/`plan`/`explore` disabled, global `webfetch`/`websearch` allow, global `opencode_session_create`/`opencode_session_prompt`/`subagent` deny, hidden `board-dispatcher` subagent (`subagent` allow only), `compaction.auto: false`, registry plugins and three remote MCP servers (`context7`, `grep_app`, `composio`). |
+| `cli.json` | UI preferences only (animations, sidebar, thinking hidden, verbosity low, devtools off, `session.image_preview: true`, `prompt.image_preview: false`); no agent behavior changes. |
 | `billion-context.json` | Compression config, stored at the repo root and symlinked at `~/.config/billion-context/billion-context.json`. `compress` values: `modelContextLimit` 256000, `maxContextLimit` `"27.34%"`, `emergencyThresholdPercent` `"95%"`, `nudgeGrowthTokens` 20000, `minCompressRangeChars` 5000, `preserveRecentMessages` 5, `preserveRecentTokens` 4000. |
 
 Scripts under `scripts/` are Python 3 standard library only: `python3` on POSIX, `python` on Windows.
@@ -34,7 +34,7 @@ Board plugin suite (Node built-in runner, no dependencies; state isolated in a t
 cd plugins/board && node --test test/*.test.js
 ```
 
-Measured on the current tree (Node v26.15.1): `tests 342`, `pass 337`, `fail 0`, `cancelled 0`, `skipped 5`, `todo 0`, `duration_ms 10783.867717`. Tests never import `src/index.js` and do not cover real `git worktree` creation, host hook delivery or cross-process lock contention; see `plugins/board/docs/TESTING.md`.
+Measured on the current tree (Node v26.15.1): `tests 363`, `pass 358`, `fail 0`, `cancelled 0`, `skipped 5`, `todo 0`, `duration_ms 26452.622984`. Tests never import `src/index.js` and do not cover real `git worktree` creation, host hook delivery or cross-process lock contention; see `plugins/board/docs/TESTING.md`.
 
 Doc-change lockstep check:
 
