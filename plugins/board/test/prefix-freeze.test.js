@@ -134,3 +134,24 @@ test("prefix-freeze: unread notices replace in place with constant byte length",
   });
   assert.equal(JSON.stringify(render(hookFns)), JSON.stringify(withNotice));
 });
+
+// Post-board_task_create swarm nudge uses the same append-once footer slot.
+test("prefix-freeze: board_task_create emits a byte-stable swarm nudge footer", async () => {
+  const { ctx, deps, hookFns } = harness();
+  await registerHooks(ctx, deps);
+
+  const event = {
+    tool: "board_task_create", sessionID: "ses_1", status: "completed",
+    result: { content: "ok" },
+  };
+  await hookFns["execute.after"](event);
+
+  const first = render(hookFns);
+  const text = first.map((p) => p.text).join("\n");
+  assert.match(text, /SWARM SUGGESTED/);
+  assert.equal(Buffer.byteLength(text), 2560);
+  assert.equal(JSON.stringify(first), JSON.stringify(render(hookFns)));
+
+  await hookFns["execute.after"]({ ...event });
+  assert.equal(JSON.stringify(render(hookFns)), JSON.stringify(first));
+});
