@@ -20,7 +20,7 @@
 import { Plugin } from "@opencode/plugin";
 import {
   transform, onSessionStart, onAfterWrite, createGuard, guardBefore,
-  contextSystem, createSkillCreateTool, REMIND_PERSIST,
+  drainReminders, createSkillCreateTool, REMIND_PERSIST,
 } from "./hooks.js";
 
 export const name = "opencode-memo";
@@ -73,13 +73,16 @@ export default Plugin.define({
       editor.add(createSkillCreateTool());
     });
 
-    // 1. Every render: frozen orientation plus reminders queued by (2),
-    //    appended once and kept so the system prefix never toggles back.
+    // 1. Every render: frozen orientation as its own block, plus any queued
+    //    reminders as one-shot trailing blocks so the prefix never changes.
     await ctx.session.hook("context", async (event) => {
       const sid = String(event.sessionID ?? "default");
       const e = snapshot(sid);
       if (e.text === null) e.text = await e.promise;
-      event.system.push({ type: "text", text: contextSystem(e, guard(sid)) });
+      event.system.push({ type: "text", text: e.text });
+      for (const text of drainReminders(guard(sid))) {
+        event.system.push({ type: "text", text });
+      }
     });
 
     // 2. Reminder guards — record memory use, queue at most one reminder each,

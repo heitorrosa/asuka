@@ -371,7 +371,7 @@ function isSkillUse(tool) {
 
 /** Per-session guard state — plain data, owned by plugin.js. */
 export function createGuard() {
-  return { searched: false, put: false, nudged: new Set(), pending: [] };
+  return { searched: false, put: false, nudged: new Set(), pending: [], emitted: [] };
 }
 
 /** Drift nudge (check-on-use). Local-vs-snapshot is a pure fs check (NO MCP);
@@ -443,14 +443,15 @@ export function guardBefore(event, g, { skillsDir } = {}) {
   }
 }
 
-/** Append queued reminders once to the session's system text, never removing
- *  them, so consecutive renders emit byte-identical bytes for the prompt cache. */
-export function contextSystem(e, g) {
-  if (g.pending.length > 0) {
-    e.text += "\n\n" + g.pending.join("\n");
-    g.pending.length = 0;
+/** Move queued reminders into a permanent trailing channel. Never mutates the
+ *  frozen orientation text: each reminder is appended once as its own trailing
+ *  system block, so previously rendered prefix bytes stay identical. */
+export function drainReminders(g) {
+  if (g.pending.length) {
+    g.emitted.push(...g.pending);
+    g.pending = [];
   }
-  return e.text;
+  return g.emitted;
 }
 
 // ─── execute.after: push leg for externally-written SKILL.md files ────────────
