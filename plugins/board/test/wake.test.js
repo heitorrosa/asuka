@@ -21,17 +21,21 @@ function recordingApi({ syntheticThrows = false, promptThrows = false } = {}) {
 
 test("wake: synthetic is preferred and carries resume:true plus board metadata", async () => {
   const api = recordingApi();
-  const ok = await deliverWake(api, { sessionID: "ses_1", text: "[board] REVIEW READY t-1" });
+  const ok = await deliverWake(api, {
+    sessionID: "ses_1",
+    text: "[board] direct ASK from ses_main (seq 1, id m1, root=r, task=t-1): need a decision. Reply with board_post reply_to=m1.",
+    meta: { kind: "direct", root: "r", taskId: "t-1", seq: 1, messageId: "m1" },
+  });
   assert.equal(ok, true);
   assert.equal(api.calls.length, 1, "prompt is not tried when synthetic works");
   assert.deepEqual(api.calls[0], [
     "synthetic",
     {
       sessionID: "ses_1",
-      text: "[board] REVIEW READY t-1",
+      text: "[board] direct ASK from ses_main (seq 1, id m1, root=r, task=t-1): need a decision. Reply with board_post reply_to=m1.",
       delivery: "steer",
       resume: true,
-      metadata: { board: true, kind: "review" },
+      metadata: { board: true, kind: "direct", root: "r", taskId: "t-1", seq: 1, messageId: "m1" },
     },
   ]);
 });
@@ -53,7 +57,7 @@ test("wake: prompt flat then nested is the fallback when synthetic throws", asyn
   assert.deepEqual(api.calls[1][1], {
     sessionID: "ses_2",
     text: "[board] pending",
-    delivery: "steer",
+    delivery: "queue",
   });
 });
 
@@ -67,7 +71,7 @@ test("wake: the nested prompt shape is tried when the flat one throws", async ()
   };
   const ok = await deliverWake(api, { sessionID: "ses_3", text: "go" });
   assert.equal(ok, true);
-  assert.deepEqual(calls[1], { sessionID: "ses_3", prompt: { text: "go" }, delivery: "steer" });
+  assert.deepEqual(calls[1], { sessionID: "ses_3", prompt: { text: "go" }, delivery: "queue" });
 });
 
 test("wake: no delivery surface yields false, not a throw", async () => {
@@ -103,4 +107,31 @@ test("wake: board metadata merges kind, root, taskId, seq and messageId", async 
     seq: 4,
     messageId: "m4",
   });
+});
+
+test("wake: only direct ASK steers; HOLD, VETO and liveness wakes queue", async () => {
+  const direct = (type, body = "") => ({
+    text: `[board] direct ${type} from ses_main (seq 1, id m1, root=r, task=t-1): ${body}. Reply with board_post reply_to=m1.`,
+    meta: { kind: "direct", root: "r", taskId: "t-1", seq: 1, messageId: "m1" },
+  });
+  const cases = [
+    ["ASK", direct("ASK", "need a decision"), "steer"],
+    ["HOLD", direct("HOLD", "pause"), "queue"],
+    ["VETO", direct("VETO", "reject"), "queue"],
+    ["HOLD quoting ASK", direct("HOLD", "quoted direct ASK and RESULT: done"), "queue"],
+    ["VETO quoting ASK", direct("VETO", "quoted direct ASK"), "queue"],
+    ["review", { text: "[board] REVIEW READY t-1 mode=subagent." }, "queue"],
+    ["stall", { text: "[board] STALL:LOOP task=t-1 tool=unknown." }, "queue"],
+    ["debt", { text: "[board] REVIEW DEBT: 2 task(s) awaiting verdict." }, "queue"],
+    ["admission", { text: "[board] ADMISSION REFUSED: seat full." }, "queue"],
+    ["pending", { text: "[board] 3 pending task(s)" }, "queue"],
+  ];
+  for (const [label, opts, expected] of cases) {
+    const api = recordingApi();
+    for (const attempt of wakeAttempts(api, { sessionID: "ses_w", ...opts })) await attempt();
+    assert.equal(api.calls.length, 3, `${label}: synthetic + both prompt shapes`);
+    for (const [shape, arg] of api.calls) {
+      assert.equal(arg.delivery, expected, `${label} (${shape}) delivery`);
+    }
+  }
 });

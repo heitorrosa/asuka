@@ -1,9 +1,10 @@
 // Wake delivery for the board plugin, kept host-free so tests can drive it.
-// Delivery defaults to "steer" so wakes interrupt a busy worker at the next
-// model call rather than waiting for idle. session.synthetic starts the agent
-// by default (resume defaults true; it does not start a turn only with
-// resume:false or a staged revert), so it is the preferred delivery. The
-// prompt shapes stay as fallback for older hosts.
+// Only a direct ASK uses "steer" to interrupt a busy worker at the next model
+// call; HOLD, VETO and liveness wakes use "queue" so they wait for an idle
+// boundary. session.synthetic starts the agent by default (resume defaults
+// true; it does not start a turn only with resume:false or a staged revert),
+// so it is the preferred delivery. The prompt shapes stay as fallback for
+// older hosts.
 
 // Short tag for the wake metadata: review, stall, debt, admission, pending,
 // direct. Derived from the rendered text so callers keep their wake(target,
@@ -29,22 +30,26 @@ export function wakeAttempts(api, opts = {}) {
     const value = opts[key] != null ? opts[key] : meta[key];
     if (value != null) metadata[key] = value;
   }
+  // directWakeText renders "[board] direct <TYPE> from ..."; match only that
+  // prefix so a body quoting "direct ASK" cannot turn a HOLD/VETO into a steer.
+  const delivery =
+    metadata.kind === "direct" && /^\[board\] direct ASK\b/i.test(body) ? "steer" : "queue";
   const attempts = [];
   if (api && typeof api.synthetic === "function") {
     attempts.push(() =>
       api.synthetic({
         sessionID,
         text: body,
-        delivery: "steer",
+        delivery,
         resume: true,
         metadata,
       }),
     );
   }
   if (api && typeof api.prompt === "function") {
-    attempts.push(() => api.prompt({ sessionID, text: body, delivery: "steer" }));
+    attempts.push(() => api.prompt({ sessionID, text: body, delivery }));
     attempts.push(() =>
-      api.prompt({ sessionID, prompt: { text: body }, delivery: "steer" }),
+      api.prompt({ sessionID, prompt: { text: body }, delivery }),
     );
   }
   return attempts;

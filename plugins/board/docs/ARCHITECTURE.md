@@ -165,24 +165,28 @@ A board message that must reach another session is delivered by `wake()` in
 wake per session per 60 s (`src/index.js:153-155`), and hands the text to
 `deliverWake` from `src/wake.js`.
 
-Delivery is **synthetic-first** and defaults to `delivery: "steer"` on every
-attempt so direct `ASK`/`HOLD`/`VETO` and liveness/review wakes interrupt a busy
-worker at the next model call instead of waiting until it goes idle. `wakeAttempts`
-(`src/wake.js:23-51`) builds an ordered list of attempts:
+Delivery is **synthetic-first**. Only a direct `ASK` uses `delivery: "steer"`
+so it interrupts a busy worker at the next model call (keeping the original
+direct-ASK-deferred glitch fixed); `HOLD`, `VETO` and every liveness/review wake
+use `delivery: "queue"` so they wait for an idle boundary instead of cutting
+mid-work. `wakeAttempts` (`src/wake.js:24-56`) computes `delivery` once from
+`metadata.kind === "direct"` plus the `[board] direct ASK ...` rendered prefix
+(anchored so a body quoting `direct ASK` cannot steer), then builds an ordered
+list of attempts:
 
-1. `session.synthetic` when the host exposes it, called with
-   `delivery: "steer"`, `resume: true` and
-   `metadata: { board: true, kind }`. `session.synthetic` starts the agent by
-   default (`resume` defaults true; it does not start a turn only with
-   `resume: false` or a staged revert), so this is the preferred delivery.
+1. `session.synthetic` when the host exposes it, called with that `delivery`,
+   `resume: true` and `metadata: { board: true, kind }`. `session.synthetic`
+   starts the agent by default (`resume` defaults true; it does not start a turn
+   only with `resume: false` or a staged revert), so this is the preferred
+   delivery.
 2. Prompt fallback for older hosts: the flat
-   `prompt({ sessionID, text, delivery: "steer" })` shape, then the nested
-   `prompt({ sessionID, prompt: { text }, delivery: "steer" })` shape.
+   `prompt({ sessionID, text, delivery })` shape, then the nested
+   `prompt({ sessionID, prompt: { text }, delivery })` shape.
 
-`deliverWake` (`src/wake.js:54-64`) tries each attempt in order and stops at
+`deliverWake` (`src/wake.js:59-69`) tries each attempt in order and stops at
 the first that resolves; failures are logged and the next shape is tried. The
 `kind` tag (`review`, `stall`, `debt`, `admission`, `pending`, `direct`) is
-derived by `wakeKind` from the rendered text (`src/wake.js:9-17`), so callers
+derived by `wakeKind` from the rendered text (`src/wake.js:12-20`), so callers
 keep their `wake(target, text)` signature.
 
 Docs source: <https://opencode.ai/docs/build/api> (`session.synthetic` starts
