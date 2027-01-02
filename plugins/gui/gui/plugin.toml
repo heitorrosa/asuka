@@ -7,7 +7,6 @@ description = "Read-only board panel and cache status"
 entry = "init.ts"
 app = "app.ts"
 capabilities = ["server-rpc"]
-# Optional generative-ui window seam (init.js) shares contract "1.22" and "server-rpc".
 
 [[stores]]
 name = "gui"
