@@ -11,7 +11,7 @@ export function flagsFor(ctx, record, task) {
   const status = (task && task.status) || record.taskStatus || "unknown";
   if (record.same_tool_run >= cfg.loop_threshold) flags.push("LOOP");
   else if (record.stepsWithoutTool >= cfg.no_progress_steps) flags.push("NO_PROGRESS");
-  if (record.ended === true && !record.result_seen) flags.push("UNREPORTED");
+  if (status === "running" && record.ended === true && !record.result_seen) flags.push("UNREPORTED");
   if (ACTIVE.has(status) && !record.attached) flags.push("UNATTACHED");
   return [...new Set(flags)];
 }
