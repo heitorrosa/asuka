@@ -47,6 +47,7 @@ Rules:
 
 - ACK is posted by the board. Never post another; a duplicate is noise.
 - STATUS every 8 counted tool calls; the gate blocks mutating tools at 16 calls. One line.
+- Set `board_post`'s `type` argument to match the line: STATUS/INFO -> `INFO`, ASK -> `ASK`, RESULT -> `RESULT`. Never encode the kind only in the body; liveness trusts `type`.
 - ASK on the first blocker. Do not guess past a blocker and do not sit silent.
 - Address peers by task id only. Never use a session id, never post to a session id.
 - RESULT goes to `ALL` once, when the research is done or definitively failed, as a 300-word envelope.

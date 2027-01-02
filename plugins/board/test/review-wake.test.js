@@ -186,6 +186,73 @@ test("liveness: an ASK transition to waiting does not wake", async () => {
   assert.deepEqual(calls, []);
 });
 
+test("liveness: a typed INFO quoting ASK and RESULT is classified by type, not body", async () => {
+  const body =
+    "[t-x;wt-t-x] STATUS: working\n" +
+    "quoted deleted asuka.md lines:\n" +
+    "- direct ASK, HOLD or VETO posts to your task wake\n" +
+    "- RESULT: done";
+  const { liveness, calls, transitions } = livenessHarness({
+    messages: [{ task_id: "t-x", from: "ses_x", type: "INFO", body, ts: 9_000, seq: 1 }],
+  });
+
+  const idle = await liveness.onSessionIdle("ses_x");
+
+  assert.equal(idle.kind, "INFO");
+  assert.deepEqual(transitions, [{ id: "t-x", status: "review" }]);
+  assert.deepEqual(calls, [{ target: ROOT, text: ready("t-x") }]);
+});
+
+test("liveness: a typed ASK quoting RESULT goes to waiting and does not wake", async () => {
+  const body =
+    "[t-x;wt-t-x] ASK -> main: need a decision\n" +
+    "quoted line: RESULT: done";
+  const { liveness, calls, transitions } = livenessHarness({
+    messages: [{ task_id: "t-x", from: "ses_x", type: "ASK", body, ts: 9_000, seq: 1 }],
+  });
+
+  const idle = await liveness.onSessionIdle("ses_x");
+
+  assert.equal(idle.kind, "ASK");
+  assert.deepEqual(transitions, [{ id: "t-x", status: "waiting" }]);
+  assert.deepEqual(calls, []);
+});
+
+test("liveness: typed HOLD and VETO quoting ASK do not set waiting", async () => {
+  const body = "[t-x;wt-t-x] HOLD: check this\nquoted line: ASK -> main: need a decision";
+  for (const type of ["HOLD", "VETO"]) {
+    const { liveness, calls, transitions } = livenessHarness({
+      messages: [{ task_id: "t-x", from: "ses_x", type, body, ts: 9_000, seq: 1 }],
+    });
+
+    const idle = await liveness.onSessionIdle("ses_x");
+
+    assert.equal(idle.kind, type);
+    assert.deepEqual(transitions, [{ id: "t-x", status: "review" }]);
+    assert.deepEqual(calls, [{ target: ROOT, text: ready("t-x") }]);
+  }
+});
+
+test("liveness: a RESULT quoting ASK lines stays in review and wakes", async () => {
+  const body =
+    "[t-x;wt-t-x] RESULT: done\n" +
+    "quoted deleted asuka.md lines:\n" +
+    "- direct ASK, HOLD or VETO posts to your task wake\n" +
+    "- ASK from a worker: answer it";
+
+  for (const message of [
+    { task_id: "t-x", from: "ses_x", type: "RESULT", body, ts: 9_000, seq: 1 },
+    { task_id: "t-x", from: "ses_x", body, ts: 9_000, seq: 1 },
+  ]) {
+    const { liveness, calls, transitions } = livenessHarness({ messages: [message] });
+
+    await liveness.onSessionIdle("ses_x");
+
+    assert.deepEqual(transitions, [{ id: "t-x", status: "review" }]);
+    assert.deepEqual(calls, [{ target: ROOT, text: ready("t-x") }]);
+  }
+});
+
 test("liveness: a dispatching lane staying idle does not wake", async () => {
   const { liveness, calls, transitions } = livenessHarness({
     messages: [{ task_id: "t-x", from: "ses_x", body: "[t-x;wt-t-x] STATUS: working", ts: 9_000, seq: 1 }],

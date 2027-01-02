@@ -36,6 +36,23 @@ function blockedTarget(children) {
   return children.some((child) => child.status === "running") ? "running" : "idle";
 }
 
+const MESSAGE_TYPES = new Set(["INFO", "ASK", "RESULT", "HOLD", "VETO"]);
+const BODY_RESULT = /(^|[\s:])RESULT\b/;
+const BODY_ASK = /(^|[\s:])ASK\b/;
+
+// board_post carries an explicit type; body keywords classify only legacy
+// records written before type was required.
+function messageKind(message) {
+  if (!message) return "INFO";
+  const type = message.type;
+  if (MESSAGE_TYPES.has(type)) return type;
+  if (type != null && type !== "") return "INFO";
+  const body = String(message.body || "");
+  if (BODY_RESULT.test(body)) return "RESULT";
+  if (BODY_ASK.test(body)) return "ASK";
+  return "INFO";
+}
+
 export async function tick(ctx) {
   const { cfg, sessions, state, tasks, now } = ctx;
   if (state.ticking || state.stopped) return [];
@@ -174,13 +191,12 @@ export async function onSessionIdle(ctx, sessionId) {
     return { kind: "IDLE", seq: 0, status: record.taskStatus };
   }
 
-  const body = String(last.body || "");
-  const isAsk = /(^|[\s:])ASK\b/.test(body);
+  const lastKind = messageKind(last);
   record.lastPostAt = Number(last.ts || 0) || record.lastPostAt;
   record.busy = false;
   // The RESULT may not be the final post (a STATUS can follow it), so while
   // the task is still active look for any RESULT posted since it started.
-  let result = /(^|[\s:])RESULT\b/.test(body) ? last : null;
+  let result = lastKind === "RESULT" ? last : null;
   if (!result && active) {
     result =
       [...mine]
@@ -188,10 +204,11 @@ export async function onSessionIdle(ctx, sessionId) {
         .find(
           (message) =>
             Number(message.ts || 0) >= (record.started_at || 0) &&
-            /(^|[\s:])RESULT\b/.test(String(message.body || "")),
+            messageKind(message) === "RESULT",
         ) || null;
   }
   const isResult = Boolean(result);
+  const isAsk = lastKind === "ASK";
   if (isResult) record.result_seen = true;
 
   if (record.taskId && tasks && typeof tasks.transition === "function") {
@@ -248,5 +265,5 @@ export async function onSessionIdle(ctx, sessionId) {
     }
   }
   await persist(ctx, record);
-  return { kind: isResult ? "RESULT" : isAsk ? "ASK" : "INFO", seq: last.seq || 0 };
+  return { kind: isResult ? "RESULT" : isAsk ? "ASK" : lastKind, seq: last.seq || 0 };
 }

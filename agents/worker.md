@@ -52,6 +52,7 @@ Rules:
 - ACK is posted by the board. Never post another; a duplicate is noise.
 - STATUS every 8 counted tool calls; the gate blocks mutating tools at 16 calls. One line.
 - Post STATUS with `board_post`; include `task_id`, or the board infers it from your worker session when you address `main`/`ALL`.
+- Set `board_post`'s `type` argument to match the line: STATUS/INFO -> `INFO`, ASK -> `ASK`, RESULT -> `RESULT`. Never encode the kind only in the body; liveness trusts `type`.
 - ASK on the first blocker, to `main` or to the task id that owns the interface. Do not guess past a blocker and do not sit silent.
 - Address peers by task id only. Never use a session id, never post to a session id.
 - RESULT goes to `ALL` once, when the work is done or definitively failed, with the exact test command, pass/fail counts and the 300-word envelope below.
