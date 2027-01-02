@@ -4,6 +4,7 @@ import path from "node:path";
 import { renderNudge } from "../digest.js";
 import { reviewWakeText } from "../gates/review-policy.js";
 import { resolveWakeTarget } from "../store.js";
+import { resolveTask } from "./events.js";
 
 export async function persist(ctx, record) {
   const { store, now } = ctx;
@@ -71,6 +72,10 @@ export async function postWarn(ctx, record, kind) {
 export async function escalate(ctx, record, kind) {
   const { tasks, now } = ctx;
   if (record.escalated) return;
+  // A task that has left `running` (e.g. RESULT parked it in review awaiting
+  // main's verdict) must never be force-stalled by liveness.
+  const current = record.taskId ? await resolveTask(ctx, record) : null;
+  if (current && current.status !== "running") return;
   record.escalated = true;
   const root = ctx.rootOf(record);
   if (record.taskId && tasks && typeof tasks.transition === "function") {
