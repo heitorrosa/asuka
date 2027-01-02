@@ -6,8 +6,6 @@ description: |
   posts ACK; it works only inside the assigned worktree, posts STATUS/ASK/RESULT,
   and returns a 300-word envelope. Never creates boards or tasks.
 permission:
-  webfetch: deny
-  websearch: deny
   shell: allow
   edit: allow
   session_*: deny

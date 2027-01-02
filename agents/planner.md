@@ -6,8 +6,6 @@ description: |
   it inspects the assigned slice and returns evidence, interfaces, constraints,
   risks and a proposed task split. Never edits code, never writes files, never spawns agents.
 permission:
-  webfetch: deny
-  websearch: deny
   shell: deny
   edit: deny
   session_*: deny
