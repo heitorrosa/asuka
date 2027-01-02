@@ -97,7 +97,8 @@ test("ls --hyperlink rejected; unknown options rejected", () => {
   for (const platform of PLATFORMS) {
     assert.equal(validateCommand("ls --hyperlink /tmp", { platform }).ok, false)
     assert.equal(validateCommand("ls --hyperlink=auto /tmp", { platform }).ok, false)
-    assert.equal(validateCommand("ls -l /tmp", { platform }).ok, false)
+    assert.equal(validateCommand("ls -la /tmp", { platform }).ok, true)
+    assert.equal(validateCommand("ls -l /tmp", { platform }).ok, true)
     assert.equal(validateCommand("ls a b", { platform }).ok, false)
   }
 })

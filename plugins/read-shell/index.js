@@ -19,12 +19,14 @@ import {
 
 const DESCRIPTION =
   "Run one read-only command and return JSON {ok, exit_code, stdout, stderr, truncated}." +
-  " Allowed verbs (same on Windows and Linux): ls [-a] [path], cat <file...>, head [-n N] <file>," +
+  " Allowed templates (see THREAT-MODEL.md): ls [-alR] [path], cat <file...>, head [-n N] <file>," +
   " tail [-n N] <file>, wc [-l|-w|-c] <file>, stat <path>, test -e|-f|-d|-s <path>," +
   " aliases Get-ChildItem, Get-Content, Get-Item, Test-Path [-Path] <path>, rg, node --check <file>," +
-  " and git status|diff|log|show|branch|rev-parse|ls-files|grep (read flags only)." +
-  " Rejected: ; && || | > >> < backticks $() and write verbs." +
-  " No shell is involved. Output capped at 32 KiB, timeout capped at 30000 ms."
+  " node --test <dir|file...>, python3 -m unittest discover|modules, python3 -m pytest -q <path...>," +
+  " npm test, and git status|diff|log|show|branch|rev-parse|ls-files|grep (read flags only)." +
+  " Rejected: ; && || | > >> < backticks $() and write verbs; paths confined to the session" +
+  " directory and /tmp/opencode. No shell is involved. Output capped at 32 KiB, timeout 10s" +
+  " default / 30s max."
 
 export default Plugin.define({
   id: "read-shell",
